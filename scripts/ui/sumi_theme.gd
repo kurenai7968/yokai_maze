@@ -68,7 +68,7 @@ static func create_theme() -> Theme:
 
 	return t
 
-static func make_scroll_panel_style(content_pad: float = 12.0, alpha: float = 0.96) -> StyleBox:
+static func make_scroll_panel_style(content_pad: float = 26.0, alpha: float = 0.96) -> StyleBox:
 	var frame_tex := ArtRegistry.get_panel_frame() if ArtRegistry != null else null
 	if frame_tex != null:
 		var sbt := StyleBoxTexture.new()
@@ -77,10 +77,11 @@ static func make_scroll_panel_style(content_pad: float = 12.0, alpha: float = 0.
 		sbt.texture_margin_top = 32.0
 		sbt.texture_margin_right = 32.0
 		sbt.texture_margin_bottom = 32.0
-		sbt.content_margin_left = content_pad
-		sbt.content_margin_right = content_pad
-		sbt.content_margin_top = content_pad * 0.85
-		sbt.content_margin_bottom = content_pad * 0.85
+		var pad: float = maxf(content_pad, 26.0)
+		sbt.content_margin_left = pad
+		sbt.content_margin_right = pad
+		sbt.content_margin_top = pad
+		sbt.content_margin_bottom = pad
 		sbt.modulate_color = Color(1.0, 1.0, 1.0, alpha)
 		return sbt
 	var fallback := make_box(Color(COL_PANEL_BG.r, COL_PANEL_BG.g, COL_PANEL_BG.b, alpha), COL_INK_BORDER, 2, 6, int(content_pad))
