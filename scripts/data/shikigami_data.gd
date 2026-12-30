@@ -14,6 +14,7 @@ extends Resource
 @export var special_effect_id: String = ""
 @export var effect_power: float = 0.0
 @export var tier_damage_mult: Array[float] = [1.0, 1.85, 3.2, 5.5]
+@export var sprite_path: String = ""
 
 static func create(
 	p_id: String,
@@ -49,3 +50,6 @@ func get_damage_for_tier(tier: int, meta_upgrade_level: int = 0) -> float:
 	var mult: float = 1.0 if is_special else tier_damage_mult[idx]
 	var meta_mult: float = 1.0 + float(meta_upgrade_level) * 0.12
 	return base_damage * mult * meta_mult
+
+func get_dps_for_tier(tier: int, meta_upgrade_level: int = 0) -> float:
+	return get_damage_for_tier(tier, meta_upgrade_level) * attack_speed

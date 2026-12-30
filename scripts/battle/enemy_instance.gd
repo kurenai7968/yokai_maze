@@ -2,6 +2,7 @@ class_name EnemyInstance
 extends RefCounted
 
 var enemy_id: int = 0
+var enemy_type_id: String = "ink_wisp"
 var enemy_name: String = ""
 var max_hp: float = 50.0
 var hp: float = 50.0
@@ -20,6 +21,7 @@ var slow_ratio: float = 0.0
 var slow_timer: float = 0.0
 var burn_dps: float = 0.0
 var burn_timer: float = 0.0
+var burn_source_tower_id: int = -1
 var shred_ratio: float = 0.0
 var shred_timer: float = 0.0
 
@@ -29,6 +31,7 @@ var reached_goal: bool = false
 static func from_wave(p_id: int, wave: WaveData, p_path: PackedVector2Array) -> EnemyInstance:
 	var e := EnemyInstance.new()
 	e.enemy_id = p_id
+	e.enemy_type_id = wave.enemy_id
 	e.enemy_name = wave.enemy_name
 	e.max_hp = wave.hp
 	e.hp = wave.hp
@@ -43,33 +46,44 @@ static func from_wave(p_id: int, wave: WaveData, p_path: PackedVector2Array) -> 
 		e.path_index = 1
 	return e
 
-func apply_damage(raw_damage: float) -> void:
+func apply_damage(raw_damage: float) -> float:
 	if not alive:
-		return
+		return 0.0
 	var eff_armor: float = maxf(0.0, armor * (1.0 - shred_ratio))
 	var dmg: float = maxf(1.0, raw_damage - eff_armor)
 	dmg *= (1.0 + shred_ratio * 0.5)
+	var actual: float = minf(hp, dmg)
 	hp -= dmg
 	if hp <= 0.0:
 		hp = 0.0
 		alive = false
+	return actual
 
 func apply_slow(ratio: float, duration: float) -> void:
 	if ratio >= slow_ratio or slow_timer <= 0.0:
 		slow_ratio = clampf(ratio, 0.0, 0.70)
 	slow_timer = maxf(slow_timer, duration)
 
-func apply_burn(dps: float, duration: float) -> void:
-	burn_dps = maxf(burn_dps, dps)
+func apply_burn(dps: float, duration: float, source_tower_id: int = -1) -> void:
+	if dps >= burn_dps or burn_timer <= 0.0:
+		burn_dps = dps
+		if source_tower_id != -1:
+			burn_source_tower_id = source_tower_id
 	burn_timer = maxf(burn_timer, duration)
 
 func apply_shred(ratio: float, duration: float) -> void:
 	shred_ratio = maxf(shred_ratio, clampf(ratio, 0.0, 0.75))
 	shred_timer = maxf(shred_timer, duration)
 
-func step(dt: float) -> void:
+# Returns {"burn_damage": float, "burn_killed": bool, "burn_source_id": int}
+func step(dt: float) -> Dictionary:
+	var result := {
+		"burn_damage": 0.0,
+		"burn_killed": false,
+		"burn_source_id": burn_source_tower_id,
+	}
 	if not alive:
-		return
+		return result
 
 	if slow_timer > 0.0:
 		slow_timer -= dt
@@ -83,9 +97,11 @@ func step(dt: float) -> void:
 
 	if burn_timer > 0.0:
 		burn_timer -= dt
-		apply_damage(burn_dps * dt)
+		var b_dmg := apply_damage(burn_dps * dt)
+		result["burn_damage"] = b_dmg
 		if not alive:
-			return
+			result["burn_killed"] = true
+			return result
 		if burn_timer <= 0.0:
 			burn_dps = 0.0
 
@@ -107,3 +123,4 @@ func step(dt: float) -> void:
 	if path_index >= path.size():
 		reached_goal = true
 		alive = false
+	return result

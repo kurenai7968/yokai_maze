@@ -3,6 +3,7 @@ extends Control
 
 signal request_new_run
 signal request_continue_endless
+signal request_return_menu
 signal meta_profile_changed
 
 var controller: RunController
@@ -10,10 +11,25 @@ var board_view: BoardView
 
 # Top status bar
 var lbl_status: Label
-var btn_speed: Button
+var btn_menu: Button
+var btn_codex: Button
 var btn_meta: Button
+var btn_sfx: Button
+var btn_speed: Button
 var btn_debug: Button
-var lbl_air_warning: Label
+var lbl_air_warning: PanelContainer
+var lbl_air_warning_text: Label
+
+# Selected Tower Inspector Card
+var inspector_card: PanelContainer
+var lbl_insp_title: Label
+var lbl_insp_stats: Label
+var lbl_insp_desc: Label
+var lbl_insp_perf: Label
+var btn_insp_priority: Button
+var btn_insp_craft: Button
+var _insp_craft_recipe_id: String = ""
+var _insp_tower_id: int = -1
 
 # Right sidebar dynamic containers
 var lbl_phase_hint: Label
@@ -24,19 +40,32 @@ var btn_reroll: Button
 var box_candidates: VBoxContainer
 var box_merges: VBoxContainer
 var box_recipes: VBoxContainer
+var btn_clear_hl: Button
 var lbl_log: RichTextLabel
 var btn_endless: Button
 var btn_restart: Button
 
-# Debug panel & Meta Shrine dialog
+# Overlays & Debug panel
 var debug_panel: PanelContainer
 var debug_opt_shikigami: OptionButton
 var debug_opt_tier: OptionButton
-var meta_dialog: Window
-var meta_content: VBoxContainer
+var meta_overlay: MetaShrineOverlay
+var codex_overlay: CodexOverlay
+
+var _active_highlight_recipe_id: String = ""
+var _combat_ui_tick: float = 0.0
 
 func _ready() -> void:
+	theme = SumiTheme.create_theme()
 	_build_ui()
+
+func _process(delta: float) -> void:
+	# Periodically refresh selected tower live damage/kills during COMBAT
+	if controller != null and controller.phase == Enums.RunPhase.COMBAT and _insp_tower_id != -1:
+		_combat_ui_tick += delta
+		if _combat_ui_tick >= 0.25:
+			_combat_ui_tick = 0.0
+			_refresh_inspector_card()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
@@ -50,6 +79,7 @@ func bind(p_controller: RunController, p_board_view: BoardView) -> void:
 	controller.log_message.connect(_append_log)
 	board_view.pending_cell_changed.connect(_on_pending_cell_changed)
 	board_view.candidate_clicked.connect(_on_board_candidate_clicked)
+	board_view.tower_selected.connect(_on_tower_selected)
 	refresh_ui()
 
 func _build_ui() -> void:
@@ -59,12 +89,17 @@ func _build_ui() -> void:
 	# Top bar
 	var top_bar := PanelContainer.new()
 	top_bar.anchor_right = 1.0
-	top_bar.offset_bottom = 44.0
+	top_bar.offset_bottom = 46.0
 	add_child(top_bar)
 
 	var top_hbox := HBoxContainer.new()
-	top_hbox.add_theme_constant_override("separation", 12)
+	top_hbox.add_theme_constant_override("separation", 8)
 	top_bar.add_child(top_hbox)
+
+	btn_menu = Button.new()
+	btn_menu.text = "← 主選單"
+	btn_menu.pressed.connect(func(): emit_signal("request_return_menu"))
+	top_hbox.add_child(btn_menu)
 
 	lbl_status = Label.new()
 	lbl_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -78,10 +113,20 @@ func _build_ui() -> void:
 	)
 	top_hbox.add_child(btn_speed)
 
+	btn_codex = Button.new()
+	btn_codex.text = "圖鑑"
+	btn_codex.pressed.connect(_open_codex)
+	top_hbox.add_child(btn_codex)
+
 	btn_meta = Button.new()
-	btn_meta.text = "神龕養成"
-	btn_meta.pressed.connect(_open_meta_dialog)
+	btn_meta.text = "神龕"
+	btn_meta.pressed.connect(_open_meta_shrine)
 	top_hbox.add_child(btn_meta)
+
+	btn_sfx = Button.new()
+	btn_sfx.text = "音效:開"
+	btn_sfx.pressed.connect(_toggle_sfx)
+	top_hbox.add_child(btn_sfx)
 
 	btn_debug = Button.new()
 	btn_debug.text = "Debug"
@@ -91,11 +136,15 @@ func _build_ui() -> void:
 	top_hbox.add_child(btn_debug)
 
 	# Air-wave warning banner (top-left under top bar)
-	lbl_air_warning = Label.new()
-	lbl_air_warning.position = Vector2(16, 48)
-	lbl_air_warning.add_theme_color_override("font_color", Color("#1D4E89"))
+	lbl_air_warning = PanelContainer.new()
+	lbl_air_warning.position = Vector2(14, 52)
+	lbl_air_warning.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#E3EEF7"), SumiTheme.COL_INDIGO, 2, 5, 6))
 	lbl_air_warning.visible = false
 	add_child(lbl_air_warning)
+
+	lbl_air_warning_text = Label.new()
+	lbl_air_warning_text.add_theme_color_override("font_color", SumiTheme.COL_INDIGO)
+	lbl_air_warning.add_child(lbl_air_warning_text)
 
 	# Right sidebar (width 340px)
 	var sidebar := PanelContainer.new()
@@ -103,7 +152,7 @@ func _build_ui() -> void:
 	sidebar.anchor_right = 1.0
 	sidebar.anchor_bottom = 1.0
 	sidebar.offset_left = -340.0
-	sidebar.offset_top = 46.0
+	sidebar.offset_top = 48.0
 	add_child(sidebar)
 
 	var scroll := ScrollContainer.new()
@@ -115,6 +164,9 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	scroll.add_child(vbox)
 
+	# Tower Inspector Card (shown when a tower is tapped)
+	_build_inspector_card(vbox)
+
 	lbl_phase_hint = Label.new()
 	lbl_phase_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(lbl_phase_hint)
@@ -122,6 +174,7 @@ func _build_ui() -> void:
 	btn_confirm_place = Button.new()
 	btn_confirm_place.text = "確認落子"
 	btn_confirm_place.visible = false
+	SumiTheme.style_accent_button(btn_confirm_place, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	btn_confirm_place.pressed.connect(func():
 		if board_view != null:
 			board_view.confirm_pending_placement()
@@ -129,6 +182,7 @@ func _build_ui() -> void:
 	vbox.add_child(btn_confirm_place)
 
 	var econ_row := HBoxContainer.new()
+	econ_row.add_theme_constant_override("separation", 6)
 	vbox.add_child(econ_row)
 
 	btn_upgrade_summon = Button.new()
@@ -159,24 +213,37 @@ func _build_ui() -> void:
 	vbox.add_child(btn_reroll)
 
 	box_candidates = VBoxContainer.new()
+	box_candidates.add_theme_constant_override("separation", 4)
 	vbox.add_child(box_candidates)
 
 	box_merges = VBoxContainer.new()
+	box_merges.add_theme_constant_override("separation", 4)
 	vbox.add_child(box_merges)
 
-	var sep := HSeparator.new()
-	vbox.add_child(sep)
+	vbox.add_child(HSeparator.new())
+
+	var rec_hdr_row := HBoxContainer.new()
+	vbox.add_child(rec_hdr_row)
 
 	var lbl_rec_title := Label.new()
-	lbl_rec_title.text = "【結印合成（戰鬥中亦可施展）】"
-	vbox.add_child(lbl_rec_title)
+	lbl_rec_title.text = "【結印合成（戰鬥中可施展）】"
+	lbl_rec_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rec_hdr_row.add_child(lbl_rec_title)
+
+	btn_clear_hl = Button.new()
+	btn_clear_hl.text = "取消標示"
+	btn_clear_hl.visible = false
+	btn_clear_hl.pressed.connect(_clear_recipe_highlight)
+	rec_hdr_row.add_child(btn_clear_hl)
 
 	box_recipes = VBoxContainer.new()
+	box_recipes.add_theme_constant_override("separation", 4)
 	vbox.add_child(box_recipes)
 
 	btn_endless = Button.new()
 	btn_endless.text = "進入無盡模式 (Wave 21+)"
 	btn_endless.visible = false
+	SumiTheme.style_accent_button(btn_endless, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
 	btn_endless.pressed.connect(func(): emit_signal("request_continue_endless"))
 	vbox.add_child(btn_endless)
 
@@ -186,16 +253,90 @@ func _build_ui() -> void:
 	vbox.add_child(btn_restart)
 
 	lbl_log = RichTextLabel.new()
-	lbl_log.custom_minimum_size = Vector2(0, 140)
+	lbl_log.custom_minimum_size = Vector2(0, 125)
 	lbl_log.scroll_following = true
 	vbox.add_child(lbl_log)
 
 	_build_debug_panel()
-	_build_meta_dialog()
+
+	meta_overlay = MetaShrineOverlay.new()
+	meta_overlay.meta_profile_changed.connect(func():
+		emit_signal("meta_profile_changed")
+		refresh_ui()
+	)
+	add_child(meta_overlay)
+
+	codex_overlay = CodexOverlay.new()
+	codex_overlay.meta_profile_changed.connect(func():
+		emit_signal("meta_profile_changed")
+		refresh_ui()
+	)
+	codex_overlay.highlight_recipe_requested.connect(_on_highlight_recipe_requested)
+	add_child(codex_overlay)
+
+func _build_inspector_card(parent: VBoxContainer) -> void:
+	inspector_card = PanelContainer.new()
+	inspector_card.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FDF9F0"), SumiTheme.COL_VERMILION, 2, 6, 8))
+	inspector_card.visible = false
+	parent.add_child(inspector_card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	inspector_card.add_child(v)
+
+	var hdr := HBoxContainer.new()
+	v.add_child(hdr)
+
+	lbl_insp_title = Label.new()
+	lbl_insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_insp_title.add_theme_font_size_override("font_size", 15)
+	lbl_insp_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	hdr.add_child(lbl_insp_title)
+
+	var b_x := Button.new()
+	b_x.text = "✕"
+	b_x.pressed.connect(func():
+		if board_view != null:
+			board_view.select_tower(-1)
+	)
+	hdr.add_child(b_x)
+
+	lbl_insp_stats = Label.new()
+	v.add_child(lbl_insp_stats)
+
+	lbl_insp_desc = Label.new()
+	lbl_insp_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_insp_desc.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
+	v.add_child(lbl_insp_desc)
+
+	lbl_insp_perf = Label.new()
+	lbl_insp_perf.add_theme_color_override("font_color", SumiTheme.COL_INDIGO)
+	v.add_child(lbl_insp_perf)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	v.add_child(btn_row)
+
+	btn_insp_priority = Button.new()
+	btn_insp_priority.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_insp_priority.pressed.connect(func():
+		if controller != null and _insp_tower_id != -1:
+			controller.cycle_tower_target_priority(_insp_tower_id)
+	)
+	btn_row.add_child(btn_insp_priority)
+
+	btn_insp_craft = Button.new()
+	btn_insp_craft.visible = false
+	SumiTheme.style_accent_button(btn_insp_craft, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+	btn_insp_craft.pressed.connect(func():
+		if controller != null and not _insp_craft_recipe_id.is_empty():
+			controller.synthesize_recipe(_insp_craft_recipe_id, _insp_tower_id)
+	)
+	btn_row.add_child(btn_insp_craft)
 
 func _build_debug_panel() -> void:
 	debug_panel = PanelContainer.new()
-	debug_panel.position = Vector2(16, 76)
+	debug_panel.position = Vector2(14, 92)
 	debug_panel.custom_minimum_size = Vector2(280, 0)
 	debug_panel.visible = false
 	add_child(debug_panel)
@@ -205,7 +346,7 @@ func _build_debug_panel() -> void:
 	debug_panel.add_child(v)
 
 	var title := Label.new()
-	title.text = "=== Debug 測試面板 ==="
+	title.text = "=== Debug 測試面板 (F1) ==="
 	v.add_child(title)
 
 	var r1 := HBoxContainer.new()
@@ -268,7 +409,6 @@ func _build_debug_panel() -> void:
 	b_block_test.text = "測試異常堵路兜底"
 	b_block_test.pressed.connect(func():
 		if controller != null:
-			# Surround spawn cell to force a blocked path, then invoke fallback
 			var sp := controller.map_data.spawn_cell
 			for offset in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				controller.force_block_cell_for_debug(sp + offset)
@@ -276,178 +416,72 @@ func _build_debug_panel() -> void:
 	)
 	v.add_child(b_block_test)
 
-func _build_meta_dialog() -> void:
-	meta_dialog = Window.new()
-	meta_dialog.title = "局外神龕養成（勾玉）"
-	meta_dialog.size = Vector2i(620, 520)
-	meta_dialog.visible = false
-	meta_dialog.close_requested.connect(func(): meta_dialog.visible = false)
-	add_child(meta_dialog)
+func _open_meta_shrine() -> void:
+	if controller != null and controller.meta_profile != null:
+		meta_overlay.open(controller.meta_profile)
 
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	meta_dialog.add_child(scroll)
+func _open_codex() -> void:
+	if controller != null and controller.meta_profile != null:
+		codex_overlay.open(controller.meta_profile, controller)
 
-	meta_content = VBoxContainer.new()
-	meta_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	meta_content.add_theme_constant_override("separation", 6)
-	scroll.add_child(meta_content)
-
-func _open_meta_dialog() -> void:
-	_rebuild_meta_dialog_content()
-	meta_dialog.popup_centered()
-
-func _rebuild_meta_dialog_content() -> void:
-	refresh_ui()
-	for c in meta_content.get_children():
-		c.queue_free()
-	if controller == null or controller.meta_profile == null:
+func _toggle_sfx() -> void:
+	if SoundManager == null:
 		return
-	var prof := controller.meta_profile
-
-	var hdr := Label.new()
-	hdr.text = "持有勾玉：%d ｜ 改命次數：%d ｜ 御守槽：%d（加成 +%d%%）" % [
-		prof.magatama,
-		prof.get_max_rerolls(),
-		prof.talisman_slot_count,
-		int(roundf(prof.get_talisman_bonus_multiplier() * 100.0)),
-	]
-	meta_content.add_child(hdr)
-
-	# Global upgrades row
-	var g_row := HBoxContainer.new()
-	meta_content.add_child(g_row)
-
-	var b_rr := Button.new()
-	var rr_cost := prof.get_reroll_upgrade_cost()
-	b_rr.text = "改命次數+1 (%d玉)" % rr_cost if rr_cost >= 0 else "改命已滿"
-	b_rr.disabled = rr_cost < 0 or prof.magatama < rr_cost
-	b_rr.pressed.connect(func():
-		if prof.upgrade_reroll_count():
-			emit_signal("meta_profile_changed")
-			_rebuild_meta_dialog_content()
-	)
-	g_row.add_child(b_rr)
-
-	var b_slot := Button.new()
-	var sl_cost := prof.get_talisman_slot_upgrade_cost()
-	b_slot.text = "御守槽+1 (%d玉)" % sl_cost if sl_cost >= 0 else "御守槽已滿"
-	b_slot.disabled = sl_cost < 0 or prof.magatama < sl_cost
-	b_slot.pressed.connect(func():
-		if prof.upgrade_talisman_slots():
-			emit_signal("meta_profile_changed")
-			_rebuild_meta_dialog_content()
-	)
-	g_row.add_child(b_slot)
-
-	var b_pow := Button.new()
-	var pw_cost := prof.get_talisman_power_upgrade_cost()
-	b_pow.text = "御守倍率+20%% (%d玉)" % pw_cost if pw_cost >= 0 else "倍率已滿"
-	b_pow.disabled = pw_cost < 0 or prof.magatama < pw_cost
-	b_pow.pressed.connect(func():
-		if prof.upgrade_talisman_power():
-			emit_signal("meta_profile_changed")
-			_rebuild_meta_dialog_content()
-	)
-	g_row.add_child(b_pow)
-
-	var b_reset := Button.new()
-	b_reset.text = "免費重置權重天賦 (+%d玉)" % prof.weight_talent_spent
-	b_reset.disabled = prof.weight_talent_spent <= 0
-	b_reset.pressed.connect(func():
-		prof.reset_weight_talents()
+	var is_muted := SoundManager.toggle_mute()
+	if controller != null and controller.meta_profile != null:
+		controller.meta_profile.sfx_muted = is_muted
 		emit_signal("meta_profile_changed")
-		_rebuild_meta_dialog_content()
-	)
-	meta_content.add_child(b_reset)
+	refresh_ui()
 
-	# Base shikigami: stat upgrade + weight talent + Wish Talisman toggle
-	var s_hdr := Label.new()
-	s_hdr.text = "--- 基礎式神（強化 / 權重天賦 / 祈願御守）---"
-	meta_content.add_child(s_hdr)
+func _on_highlight_recipe_requested(recipe_id: String, tower_ids: Array[int]) -> void:
+	_active_highlight_recipe_id = recipe_id
+	if board_view != null:
+		board_view.set_highlighted_recipe_towers(tower_ids)
+	btn_clear_hl.visible = not tower_ids.is_empty()
 
-	for sid in GameDatabase.base_shikigami_ids:
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id[sid]
-		var row := HBoxContainer.new()
-		meta_content.add_child(row)
+func _clear_recipe_highlight() -> void:
+	_active_highlight_recipe_id = ""
+	if board_view != null:
+		board_view.clear_recipe_highlights()
+	btn_clear_hl.visible = false
 
-		var lbl := Label.new()
-		lbl.text = "%s (攻Lv.%d / 權重Lv.%d)" % [
-			sd.display_name,
-			prof.get_tower_upgrade_level(sid),
-			prof.get_weight_talent_level(sid),
-		]
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lbl)
+func _on_tower_selected(instance_id: int) -> void:
+	_insp_tower_id = instance_id
+	_refresh_inspector_card()
 
-		var b_atk := Button.new()
-		var atk_cost := prof.get_tower_upgrade_cost(sid)
-		b_atk.text = "強攻(%d)" % atk_cost if atk_cost >= 0 else "滿"
-		b_atk.disabled = atk_cost < 0 or prof.magatama < atk_cost
-		b_atk.pressed.connect(func():
-			if prof.upgrade_tower(sid):
-				emit_signal("meta_profile_changed")
-				_rebuild_meta_dialog_content()
-		)
-		row.add_child(b_atk)
+func _refresh_inspector_card() -> void:
+	if controller == null or _insp_tower_id == -1:
+		inspector_card.visible = false
+		return
+	var t := controller.get_tower_by_id(_insp_tower_id)
+	if t == null:
+		_insp_tower_id = -1
+		inspector_card.visible = false
+		return
+	var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+	if sd == null:
+		inspector_card.visible = false
+		return
 
-		var b_wt := Button.new()
-		var wt_cost := prof.get_weight_talent_cost(sid)
-		b_wt.text = "抽率+(%d)" % wt_cost if wt_cost >= 0 else "滿"
-		b_wt.disabled = wt_cost < 0 or prof.magatama < wt_cost
-		b_wt.pressed.connect(func():
-			if prof.upgrade_weight_talent(sid):
-				emit_signal("meta_profile_changed")
-				_rebuild_meta_dialog_content()
-		)
-		row.add_child(b_wt)
+	inspector_card.visible = true
+	var meta_lv: int = GameDatabase.get_effective_meta_level(t.shikigami_id, controller.meta_profile)
+	var dmg: float = sd.get_damage_for_tier(t.tier, meta_lv)
+	var dps: float = sd.get_dps_for_tier(t.tier, meta_lv)
+	lbl_insp_title.text = "【%s】%s（%s）@ %s" % [sd.kanji_seal, sd.display_name, Enums.tier_name(t.tier), str(t.cell)]
+	lbl_insp_stats.text = "攻擊:%.0f ｜ 攻速:%.2f/s ｜ DPS:%.0f ｜ 射程:%.1f" % [dmg, sd.attack_speed, dps, sd.attack_range]
+	lbl_insp_desc.text = "%s（%s）" % [sd.description, Enums.target_mode_name(sd.target_mode)]
+	lbl_insp_perf.text = "累計傷害：%.0f ｜ 擊破穢鬼：%d" % [t.total_damage_dealt, t.kills]
+	btn_insp_priority.text = "索敵：%s" % Enums.target_priority_name(t.target_priority)
 
-		var b_tal := Button.new()
-		var equipped := prof.equipped_talismans.has(sid)
-		b_tal.text = "已戴御守" if equipped else "裝備御守"
-		b_tal.pressed.connect(func():
-			var next_eq := prof.equipped_talismans.duplicate()
-			if equipped:
-				next_eq.erase(sid)
-			else:
-				if next_eq.size() >= prof.talisman_slot_count:
-					next_eq.pop_front()
-				next_eq.append(sid)
-			prof.set_equipped_talismans(next_eq)
-			emit_signal("meta_profile_changed")
-			_rebuild_meta_dialog_content()
-		)
-		row.add_child(b_tal)
-
-	# Unlockable Recipes
-	var r_hdr := Label.new()
-	r_hdr.text = "--- 大妖怪／神明結印解鎖 ---"
-	meta_content.add_child(r_hdr)
-
-	for r in GameDatabase.recipes_ordered:
-		if r.unlocked_by_default:
-			continue
-		var row := HBoxContainer.new()
-		meta_content.add_child(row)
-		var lbl := Label.new()
-		lbl.text = "%s：%s" % [r.display_name, r.format_ingredients_text(GameDatabase.shikigami_by_id)]
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lbl)
-
-		var b_ul := Button.new()
-		if prof.is_recipe_unlocked(r.id):
-			b_ul.text = "已解鎖"
-			b_ul.disabled = true
-		else:
-			b_ul.text = "解鎖(%d玉)" % r.unlock_cost_magatama
-			b_ul.disabled = prof.magatama < r.unlock_cost_magatama
-			b_ul.pressed.connect(func():
-				if prof.unlock_recipe(r):
-					emit_signal("meta_profile_changed")
-					_rebuild_meta_dialog_content()
-					refresh_ui()
-			)
-		row.add_child(b_ul)
+	# Check if this tower is part of any currently craftable recipe
+	_insp_craft_recipe_id = ""
+	var eval := controller.evaluate_current_recipes()
+	for entry in eval["craftable"]:
+		if entry["matched_ids"].has(t.instance_id):
+			_insp_craft_recipe_id = entry["recipe"].id
+			btn_insp_craft.text = "★ 結印:%s" % entry["recipe"].display_name
+			break
+	btn_insp_craft.visible = not _insp_craft_recipe_id.is_empty()
 
 func _on_pending_cell_changed(cell: Vector2i, preview_info: Dictionary) -> void:
 	if cell.x < 0:
@@ -472,11 +506,11 @@ func _append_log(msg: String) -> void:
 		lbl_log.append_text(msg + "\n")
 
 func refresh_ui() -> void:
-	if controller == null:
+	if controller == null or controller.map_data == null:
 		return
 	var mag := controller.meta_profile.magatama if controller.meta_profile != null else 0
-	var wave_str := "第 %d 波（無盡）" % controller.wave_number if controller.endless_mode else "第 %d/%d 波" % [controller.wave_number, GameDatabase.STANDARD_MAX_WAVE]
-	lbl_status.text = "%s ｜ %s ｜ 結界:%d/%d ｜ 靈力:%d ｜ 勾玉:%d ｜ 階段:%s" % [
+	var wave_str := "W%d(無盡)" % controller.wave_number if controller.endless_mode else "W%d/%d" % [controller.wave_number, GameDatabase.STANDARD_MAX_WAVE]
+	lbl_status.text = "%s ｜ %s ｜ 結界:%d/%d ｜ 靈力:%d ｜ 勾玉:%d ｜ %s" % [
 		controller.map_data.display_name,
 		wave_str,
 		controller.shrine_hp,
@@ -486,11 +520,24 @@ func refresh_ui() -> void:
 		Enums.phase_name(controller.phase),
 	]
 	btn_speed.text = "倍速 %dx" % int(controller.battle_speed)
+	if SoundManager != null:
+		btn_sfx.text = "音效:關" if SoundManager.muted else "音效:開"
+
+	# Refresh active recipe board highlight if still active
+	if not _active_highlight_recipe_id.is_empty():
+		var ids := controller.get_recipe_matching_tower_ids(_active_highlight_recipe_id)
+		if board_view != null:
+			board_view.set_highlighted_recipe_towers(ids)
+		btn_clear_hl.visible = not ids.is_empty()
+		if ids.is_empty():
+			_active_highlight_recipe_id = ""
+
+	_refresh_inspector_card()
 
 	# Air-wave forecast banner during BUILD / PICK
 	var upcoming := controller.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
-		lbl_air_warning.text = "【空軍預警】第 %d 波「%s」將無視石燈直線飛越鳥居！" % [upcoming.wave_number, upcoming.enemy_name]
+		lbl_air_warning_text.text = "【空軍預警】第 %d 波「%s」將無視石燈直線飛越鳥居！" % [upcoming.wave_number, upcoming.enemy_name]
 		lbl_air_warning.visible = true
 	else:
 		lbl_air_warning.visible = false
@@ -526,7 +573,7 @@ func refresh_ui() -> void:
 
 	match controller.phase:
 		Enums.RunPhase.BUILD:
-			lbl_phase_hint.text = "佈陣中（%d/4）：點擊空格預覽迷宮步數，再點一次確認落子。" % cands.size()
+			lbl_phase_hint.text = "佈陣中（%d/4）：點擊空格預覽迷宮步數，再點確認落子；點擊已有式神可檢視射程與索敵。" % cands.size()
 		Enums.RunPhase.PICK:
 			lbl_phase_hint.text = "請選擇保留 1 隻式神（其餘 3 隻化為封印石燈）："
 			for cand in cands:
@@ -542,40 +589,59 @@ func refresh_ui() -> void:
 				var b := Button.new()
 				var step_txt := "4同跳2階" if int(m["upgrade_steps"]) == 2 else "2同升1階"
 				b.text = "【%s】合為 %s（%s）" % [step_txt, sd.display_name, Enums.tier_name(int(m["to_tier"]))]
+				SumiTheme.style_accent_button(b, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
 				var target_id: int = int(m["matching_ids"][0])
 				var steps: int = int(m["upgrade_steps"])
 				b.pressed.connect(func(): controller.same_round_merge(target_id, steps))
 				box_merges.add_child(b)
 		Enums.RunPhase.COMBAT:
-			lbl_phase_hint.text = "百鬼夜行中：迷宮已鎖定，仍可臨場結印或升級召喚陣！"
+			lbl_phase_hint.text = "百鬼夜行中：迷宮已鎖定，仍可點擊式神調整索敵、臨場結印或升級召喚陣！"
 		Enums.RunPhase.VICTORY:
-			lbl_phase_hint.text = "結界圓滿！已通關 20 波，可進入無盡模式或重新開局。"
+			lbl_phase_hint.text = "結界圓滿！已通關 20 波，可進入無盡模式或返回主選單。"
 		Enums.RunPhase.DEFEAT:
-			lbl_phase_hint.text = "結界破碎！已獲得勾玉，可先到「神龕養成」強化後再開新局。"
+			lbl_phase_hint.text = "結界破碎！已獲得勾玉，可先到「神龕」強化後再開新局。"
 
-	# Recipe highlights (craftable + missing_one)
+	# Recipe highlights (craftable + missing_one, clickable to highlight board materials)
 	for c in box_recipes.get_children():
 		c.queue_free()
 	var eval := controller.evaluate_current_recipes()
 	for entry in eval["craftable"]:
 		var r: RecipeData = entry["recipe"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		box_recipes.add_child(row)
+
 		var b := Button.new()
 		b.text = "★ 立即結印：%s" % r.display_name
-		b.add_theme_color_override("font_color", Color("#C43B2B"))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		SumiTheme.style_accent_button(b, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 		b.pressed.connect(func(): controller.synthesize_recipe(r.id))
-		box_recipes.add_child(b)
+		row.add_child(b)
+
+		var b_hl := Button.new()
+		b_hl.text = "定位"
+		var ids: Array[int] = []
+		for tid in entry["matched_ids"]:
+			ids.append(int(tid))
+		b_hl.pressed.connect(func(): _on_highlight_recipe_requested(r.id, ids))
+		row.add_child(b_hl)
 
 	for entry in eval["missing_one"]:
 		var r: RecipeData = entry["recipe"]
 		var miss: Dictionary = entry["missing_ingredient"]
 		var m_sd: ShikigamiData = GameDatabase.shikigami_by_id[miss["shikigami_id"]]
-		var lbl := Label.new()
-		lbl.text = "○ %s（差：%s・%s）" % [r.display_name, m_sd.display_name, Enums.tier_name(int(miss["tier"]))]
-		lbl.add_theme_color_override("font_color", Color("#6B6257"))
-		box_recipes.add_child(lbl)
+		var b_m := Button.new()
+		b_m.text = "○ %s（差：%s・%s）" % [r.display_name, m_sd.display_name, Enums.tier_name(int(miss["tier"]))]
+		b_m.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var ids: Array[int] = []
+		for tid in entry["matched_ids"]:
+			ids.append(int(tid))
+		b_m.pressed.connect(func(): _on_highlight_recipe_requested(r.id, ids))
+		box_recipes.add_child(b_m)
 
 	if eval["craftable"].is_empty() and eval["missing_one"].is_empty():
 		var empty_lbl := Label.new()
-		empty_lbl.text = "（尚無可結印或差一隻的配方）"
-		empty_lbl.add_theme_color_override("font_color", Color("#8A8176"))
+		empty_lbl.text = "（尚無可結印或差一隻的配方，可開「圖鑑」查看全配方）"
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 		box_recipes.add_child(empty_lbl)

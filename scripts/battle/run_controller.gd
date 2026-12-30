@@ -4,6 +4,8 @@ extends RefCounted
 signal state_changed
 signal log_message(msg: String)
 signal attack_vfx(from_cell: Vector2, to_pos: Vector2, color: Color)
+signal combat_vfx(effect_kind: String, from_pos: Vector2, to_pos: Vector2, color: Color, damage: float)
+signal cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: String)
 signal emergency_blocks_broken(cells: Array[Vector2i])
 signal wave_cleared(wave_number: int)
 signal run_finished(victory: bool, magatama_earned: int)
@@ -38,6 +40,10 @@ var spawn_timer: float = 0.0
 
 var next_instance_id: int = 1
 var next_enemy_id: int = 1
+
+func _play_sfx(sound_id: String, jitter: float = 0.0) -> void:
+	if SoundManager != null:
+		SoundManager.play(sound_id, jitter)
 
 func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int = 0) -> void:
 	map_data = p_map_data
@@ -97,9 +103,33 @@ func get_tower_by_id(id: int) -> TowerInstance:
 			return t
 	return null
 
+func set_tower_target_priority(instance_id: int, priority: int) -> bool:
+	var t := get_tower_by_id(instance_id)
+	if t == null:
+		return false
+	t.target_priority = clampi(priority, Enums.TargetPriority.FIRST, Enums.TargetPriority.AIR_FIRST)
+	_play_sfx("tap")
+	emit_signal("state_changed")
+	return true
+
+func cycle_tower_target_priority(instance_id: int) -> int:
+	var t := get_tower_by_id(instance_id)
+	if t == null:
+		return -1
+	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+	var next_p: int = (t.target_priority + 1) % 4
+	# Skip AIR_FIRST for ground-only towers
+	if s_data != null and s_data.target_mode == Enums.TargetMode.GROUND_ONLY and next_p == Enums.TargetPriority.AIR_FIRST:
+		next_p = Enums.TargetPriority.FIRST
+	t.target_priority = next_p
+	_play_sfx("tap")
+	emit_signal("state_changed")
+	return t.target_priority
+
 func set_battle_speed(speed: float) -> void:
 	if VALID_SPEEDS.has(speed):
 		battle_speed = speed
+		_play_sfx("tap")
 		emit_signal("state_changed")
 
 func cycle_battle_speed() -> void:
@@ -126,6 +156,7 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 	if get_candidates().size() >= DRAFT_COUNT_PER_ROUND:
 		return null
 	if not pathfinder.can_place_at(cell):
+		_play_sfx("invalid")
 		emit_signal("log_message", "無法落子於 %s：該格不可放置或會封死路徑" % str(cell))
 		return null
 
@@ -134,19 +165,30 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 		GameDatabase.base_shikigami_ids,
 		meta_profile
 	)
+	var sid: String = str(rolled["shikigami_id"])
+	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
+	var default_priority: int = (
+		Enums.TargetPriority.AIR_FIRST
+		if (s_data != null and s_data.target_mode == Enums.TargetMode.AIR_PRIORITY)
+		else Enums.TargetPriority.FIRST
+	)
+
 	var inst := TowerInstance.create(
 		next_instance_id,
-		str(rolled["shikigami_id"]),
+		sid,
 		int(rolled["tier"]),
 		cell,
-		true
+		true,
+		default_priority
 	)
 	next_instance_id += 1
 	towers.append(inst)
 	pathfinder.set_cell_type(cell, Enums.CellType.DRAFT_CANDIDATE)
 
-	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(inst.shikigami_id)
 	var s_name: String = s_data.display_name if s_data != null else inst.shikigami_id
+	var ink_col: Color = s_data.ink_color if s_data != null else Color("#3A3A3A")
+	_play_sfx("place", 0.04)
+	emit_signal("cell_vfx", "place", cell, ink_col, s_data.kanji_seal if s_data != null else "")
 	emit_signal("log_message", "召喚候選：%s（%s）於 %s" % [s_name, Enums.tier_name(inst.tier), str(cell)])
 
 	if get_candidates().size() >= DRAFT_COUNT_PER_ROUND:
@@ -161,6 +203,7 @@ func reroll_candidates() -> bool:
 	if phase != Enums.RunPhase.PICK:
 		return false
 	if rerolls_remaining <= 0:
+		_play_sfx("invalid")
 		emit_signal("log_message", "改命次數已用盡")
 		return false
 
@@ -177,7 +220,15 @@ func reroll_candidates() -> bool:
 		)
 		c.shikigami_id = str(rolled["shikigami_id"])
 		c.tier = int(rolled["tier"])
+		var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(c.shikigami_id)
+		c.target_priority = (
+			Enums.TargetPriority.AIR_FIRST
+			if (s_data != null and s_data.target_mode == Enums.TargetMode.AIR_PRIORITY)
+			else Enums.TargetPriority.FIRST
+		)
+		emit_signal("cell_vfx", "place", c.cell, Color("#C6932B"), "")
 
+	_play_sfx("reroll")
 	emit_signal("log_message", "【改命重抽】已重新召喚 4 隻式神（剩餘 %d 次）" % rerolls_remaining)
 	emit_signal("state_changed")
 	return true
@@ -189,6 +240,8 @@ func keep_candidate(instance_id: int) -> bool:
 	if chosen == null or not chosen.is_candidate:
 		return false
 
+	_play_sfx("keep")
+	emit_signal("cell_vfx", "keep", chosen.cell, Enums.tier_color(chosen.tier), "")
 	_finalize_pick_and_start_combat(chosen, chosen.tier)
 	return true
 
@@ -210,6 +263,8 @@ func same_round_merge(target_instance_id: int, upgrade_steps: int = 1) -> bool:
 		return false
 
 	var new_tier: int = int(matched_opt["to_tier"])
+	_play_sfx("merge")
+	emit_signal("cell_vfx", "merge", chosen.cell, Enums.tier_color(new_tier), Enums.tier_name(new_tier))
 	emit_signal("log_message", "【同回合直合】升階為 %s！" % Enums.tier_name(new_tier))
 	_finalize_pick_and_start_combat(chosen, new_tier)
 	return true
@@ -249,6 +304,23 @@ func evaluate_current_recipes(extra_candidate: TowerInstance = null) -> Dictiona
 		extra_candidate
 	)
 
+# Returns board tower instance_ids that currently satisfy ingredients of recipe_id
+func get_recipe_matching_tower_ids(recipe_id: String) -> Array[int]:
+	var recipe: RecipeData = GameDatabase.recipes_by_id.get(recipe_id)
+	if recipe == null:
+		return []
+	var used_ids: Array[int] = []
+	for ing in recipe.ingredients:
+		var req_sid: String = ing["shikigami_id"]
+		var req_tier: int = int(ing["tier"])
+		for t in towers:
+			if t.is_candidate or used_ids.has(t.instance_id):
+				continue
+			if t.shikigami_id == req_sid and t.tier == req_tier:
+				used_ids.append(t.instance_id)
+				break
+	return used_ids
+
 func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> bool:
 	if phase == Enums.RunPhase.VICTORY or phase == Enums.RunPhase.DEFEAT:
 		return false
@@ -275,6 +347,9 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 	primary_tower.shikigami_id = recipe.result_tower_id
 	primary_tower.tier = Enums.Tier.DIVINE
 	primary_tower.attack_cooldown = 0.0
+	var res_data: ShikigamiData = GameDatabase.shikigami_by_id.get(recipe.result_tower_id)
+	if res_data != null and res_data.target_mode == Enums.TargetMode.AIR_PRIORITY:
+		primary_tower.target_priority = Enums.TargetPriority.AIR_FIRST
 	pathfinder.set_cell_type(primary_tower.cell, Enums.CellType.TOWER)
 
 	# Remaining consumed ingredients become Stone Lanterns so maze topology stays intact
@@ -287,6 +362,14 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 			towers.erase(consumed)
 			_add_stone_lantern(c_cell)
 
+	_play_sfx("synthesize")
+	emit_signal(
+		"cell_vfx",
+		"synthesize",
+		primary_tower.cell,
+		res_data.ink_color if res_data != null else Color("#C6932B"),
+		recipe.display_name
+	)
 	emit_signal("log_message", "【結印成功】召喚大妖怪「%s」！" % recipe.display_name)
 	emit_signal("state_changed")
 	return true
@@ -300,6 +383,7 @@ func upgrade_summon_array() -> bool:
 		return false
 	spirit -= cost
 	summon_level += 1
+	_play_sfx("upgrade")
 	emit_signal("log_message", "召喚陣升至 Lv.%d！" % summon_level)
 	emit_signal("state_changed")
 	return true
@@ -315,11 +399,14 @@ func can_remove_stone_lantern(cell: Vector2i) -> bool:
 func remove_stone_lantern(cell: Vector2i) -> bool:
 	if not can_remove_stone_lantern(cell):
 		if phase == Enums.RunPhase.COMBAT:
+			_play_sfx("invalid")
 			emit_signal("log_message", "戰鬥中迷宮已鎖定，無法拆除石燈")
 		return false
 	spirit -= GameDatabase.LANTERN_REMOVE_COST
 	stone_lanterns.erase(cell)
 	pathfinder.set_cell_type(cell, Enums.CellType.EMPTY)
+	_play_sfx("remove")
+	emit_signal("cell_vfx", "remove", cell, Color("#6E655A"), "")
 	emit_signal("log_message", "已破除 %s 的封印石燈（消耗 %d 靈力）" % [str(cell), GameDatabase.LANTERN_REMOVE_COST])
 	emit_signal("state_changed")
 	return true
@@ -366,6 +453,7 @@ func _start_combat_wave() -> void:
 	pending_spawn_count = active_wave.count
 	spawn_timer = 0.0
 	enemies.clear()
+	_play_sfx("wave_start")
 	emit_signal("log_message", "第 %d 波「%s」開始！" % [wave_number, active_wave.enemy_name])
 	emit_signal("state_changed")
 
@@ -385,11 +473,18 @@ func step_combat(delta: float) -> void:
 			pending_spawn_count -= 1
 			spawn_timer = active_wave.spawn_interval
 
-	# 2. Move enemies & check leaks
+	# 2. Move enemies, process burn DoT attribution & check leaks
 	for e in enemies:
 		if not e.alive:
 			continue
-		e.step(dt)
+		var step_res := e.step(dt)
+		var b_dmg: float = float(step_res["burn_damage"])
+		if b_dmg > 0.0:
+			var src := get_tower_by_id(int(step_res["burn_source_id"]))
+			if src != null:
+				src.total_damage_dealt += b_dmg
+				if bool(step_res["burn_killed"]):
+					src.kills += 1
 		if e.reached_goal:
 			var hp_loss: int = 5 if e.is_boss else 1
 			shrine_hp = maxi(0, shrine_hp - hp_loss)
@@ -433,6 +528,25 @@ func _spawn_one_enemy() -> void:
 	next_enemy_id += 1
 	enemies.append(e)
 
+func _score_enemy_for_tower(e: EnemyInstance, priority: int) -> float:
+	match priority:
+		Enums.TargetPriority.HIGHEST_HP:
+			return e.hp * 100.0 + e.distance_traveled
+		Enums.TargetPriority.LOWEST_HP:
+			return (1000000.0 - e.hp) * 100.0 + e.distance_traveled
+		Enums.TargetPriority.AIR_FIRST:
+			return (1000000.0 if e.is_flying else 0.0) + e.distance_traveled
+		_:
+			return e.distance_traveled
+
+func _deal_and_record(tower: TowerInstance, target: EnemyInstance, raw_dmg: float) -> float:
+	var was_alive := target.alive
+	var dealt := target.apply_damage(raw_dmg)
+	tower.total_damage_dealt += dealt
+	if was_alive and not target.alive:
+		tower.kills += 1
+	return dealt
+
 func _tower_try_attack(tower: TowerInstance) -> bool:
 	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(tower.shikigami_id)
 	if s_data == null:
@@ -440,7 +554,7 @@ func _tower_try_attack(tower: TowerInstance) -> bool:
 
 	var origin := Vector2(tower.cell)
 	var best_target: EnemyInstance = null
-	var best_score: float = -1.0
+	var best_score: float = -INF
 
 	for e in enemies:
 		if not e.alive:
@@ -450,9 +564,7 @@ func _tower_try_attack(tower: TowerInstance) -> bool:
 		if origin.distance_to(e.position) > s_data.attack_range:
 			continue
 
-		var score: float = e.distance_traveled
-		if s_data.target_mode == Enums.TargetMode.AIR_PRIORITY and e.is_flying:
-			score += 10000.0
+		var score: float = _score_enemy_for_tower(e, tower.target_priority)
 		if score > best_score:
 			best_score = score
 			best_target = e
@@ -460,49 +572,51 @@ func _tower_try_attack(tower: TowerInstance) -> bool:
 	if best_target == null:
 		return false
 
-	var meta_lv: int = meta_profile.get_tower_upgrade_level(tower.shikigami_id) if meta_profile != null else 0
+	var meta_lv: int = GameDatabase.get_effective_meta_level(tower.shikigami_id, meta_profile)
 	var dmg: float = s_data.get_damage_for_tier(tower.tier, meta_lv)
+	var primary_dealt: float = 0.0
 
 	# Apply primary hit + special effect
 	match s_data.special_effect_id:
 		"burn":
-			best_target.apply_damage(dmg)
-			best_target.apply_burn(dmg * s_data.effect_power, 3.0)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
+			best_target.apply_burn(dmg * s_data.effect_power, 3.0, tower.instance_id)
 		"slow", "rapid_slow":
-			best_target.apply_damage(dmg)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
 			best_target.apply_slow(s_data.effect_power, 2.2)
 		"shred":
 			best_target.apply_shred(s_data.effect_power, 4.0)
-			best_target.apply_damage(dmg)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
 		"anti_air":
 			var final_dmg: float = dmg * (s_data.effect_power if best_target.is_flying else 1.0)
-			best_target.apply_damage(final_dmg)
+			primary_dealt = _deal_and_record(tower, best_target, final_dmg)
 		"chain":
-			best_target.apply_damage(dmg)
-			_apply_chain_hits(best_target, dmg * 0.65, int(s_data.effect_power), s_data.ink_color)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
+			_apply_chain_hits(tower, best_target, dmg * 0.65, int(s_data.effect_power), s_data.ink_color)
 		"burn_slow":
-			best_target.apply_damage(dmg)
-			best_target.apply_burn(dmg * s_data.effect_power, 3.5)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
+			best_target.apply_burn(dmg * s_data.effect_power, 3.5, tower.instance_id)
 			best_target.apply_slow(0.35, 2.5)
 		"anti_air_chain":
 			var aa_dmg: float = dmg * (1.6 if best_target.is_flying else 1.0)
-			best_target.apply_damage(aa_dmg)
-			_apply_chain_hits(best_target, aa_dmg * 0.6, int(s_data.effect_power), s_data.ink_color)
+			primary_dealt = _deal_and_record(tower, best_target, aa_dmg)
+			_apply_chain_hits(tower, best_target, aa_dmg * 0.6, int(s_data.effect_power), s_data.ink_color)
 		"double_strike":
-			best_target.apply_damage(dmg)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
 			if best_target.alive:
-				best_target.apply_damage(dmg * 0.75)
+				primary_dealt += _deal_and_record(tower, best_target, dmg * 0.75)
 		"frost_shred":
 			best_target.apply_shred(0.35, 3.5)
 			best_target.apply_slow(s_data.effect_power, 3.0)
-			best_target.apply_damage(dmg)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
 		_:
-			best_target.apply_damage(dmg)
+			primary_dealt = _deal_and_record(tower, best_target, dmg)
 
 	emit_signal("attack_vfx", origin, best_target.position, s_data.ink_color)
+	emit_signal("combat_vfx", s_data.special_effect_id, origin, best_target.position, s_data.ink_color, primary_dealt)
 	return true
 
-func _apply_chain_hits(primary: EnemyInstance, chain_dmg: float, bounces: int, color: Color) -> void:
+func _apply_chain_hits(tower: TowerInstance, primary: EnemyInstance, chain_dmg: float, bounces: int, color: Color) -> void:
 	var hit_ids: Array[int] = [primary.enemy_id]
 	var cur_pos := primary.position
 	for _i in range(bounces):
@@ -517,8 +631,9 @@ func _apply_chain_hits(primary: EnemyInstance, chain_dmg: float, bounces: int, c
 				next_e = e
 		if next_e == null:
 			break
-		next_e.apply_damage(chain_dmg)
+		var dealt := _deal_and_record(tower, next_e, chain_dmg)
 		emit_signal("attack_vfx", cur_pos, next_e.position, color)
+		emit_signal("combat_vfx", "chain", cur_pos, next_e.position, color, dealt)
 		hit_ids.append(next_e.enemy_id)
 		cur_pos = next_e.position
 
@@ -535,6 +650,7 @@ func _handle_wave_cleared() -> void:
 			victory_reward_claimed = true
 			if meta_profile != null:
 				meta_profile.magatama += earned
+		_play_sfx("victory")
 		emit_signal("wave_cleared", cleared_wave)
 		emit_signal("log_message", "【結界圓滿】通關 20 波！獲得 %d 勾玉，可選擇進入無盡模式！" % earned)
 		emit_signal("run_finished", true, earned)
@@ -543,6 +659,9 @@ func _handle_wave_cleared() -> void:
 
 	wave_number += 1
 	phase = Enums.RunPhase.BUILD
+	var next_wave := get_upcoming_wave()
+	if next_wave != null and next_wave.is_flying:
+		_play_sfx("air_warning")
 	emit_signal("wave_cleared", cleared_wave)
 	emit_signal("state_changed")
 
@@ -571,6 +690,7 @@ func _handle_defeat() -> void:
 		earned = endless_waves * 12
 		if meta_profile != null:
 			meta_profile.magatama += earned
+	_play_sfx("defeat")
 	emit_signal("log_message", "【結界破碎】止步第 %d 波，獲得 %d 勾玉" % [wave_number, earned])
 	emit_signal("run_finished", false, earned)
 	emit_signal("state_changed")
@@ -600,7 +720,7 @@ func to_snapshot() -> Dictionary:
 		if not t.is_candidate:
 			tower_arr.append(t.to_dict())
 	return {
-		"version": 1,
+		"version": 2,
 		"map_id": map_data.id,
 		"wave_number": wave_number,
 		"endless_mode": endless_mode,

@@ -12,13 +12,15 @@ config_version=5
 
 config/name="Yokai Maze TD"
 config/description="和紙水墨百鬼結界塔防 — 抽卡造迷宮 × 式神結印合成 × Roguelite 養成"
-run/main_scene="res://scenes/battle/battle_scene.tscn"
+run/main_scene="res://scenes/menu/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 
 GameDatabase="*res://scripts/data/game_database.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
+SoundManager="*res://scripts/core/sound_manager.gd"
+ArtRegistry="*res://scripts/core/art_registry.gd"
 
 [display]
 

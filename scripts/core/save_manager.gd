@@ -2,11 +2,16 @@ extends Node
 
 # Autoload: SaveManager
 # Cross-platform JSON persistence (Mobile sandbox + Web IndexedDB via user://)
+# Also holds lightweight session navigation state between MainMenu and BattleScene.
 
 var profile_path: String = "user://save_profile.json"
 var snapshot_path: String = "user://run_snapshot.json"
 
 var current_profile: MetaProfile
+
+# Session launch parameters (used when navigating from MainMenu -> BattleScene)
+var pending_map_id: String = "shrine_courtyard"
+var resume_snapshot_requested: bool = false
 
 func _ready() -> void:
 	load_profile()
@@ -15,11 +20,13 @@ func load_profile() -> MetaProfile:
 	var defaults: Array[String] = GameDatabase.get_default_unlocked_recipe_ids()
 	if not FileAccess.file_exists(profile_path):
 		current_profile = MetaProfile.create_default(defaults)
+		_sync_sound_pref()
 		return current_profile
 
 	var f := FileAccess.open(profile_path, FileAccess.READ)
 	if f == null:
 		current_profile = MetaProfile.create_default(defaults)
+		_sync_sound_pref()
 		return current_profile
 
 	var text := f.get_as_text()
@@ -29,7 +36,12 @@ func load_profile() -> MetaProfile:
 		current_profile = MetaProfile.from_dict(parsed, defaults)
 	else:
 		current_profile = MetaProfile.create_default(defaults)
+	_sync_sound_pref()
 	return current_profile
+
+func _sync_sound_pref() -> void:
+	if current_profile != null and SoundManager != null:
+		SoundManager.set_muted(current_profile.sfx_muted)
 
 func save_profile(profile: MetaProfile = null) -> bool:
 	if profile != null:
@@ -45,6 +57,22 @@ func save_profile(profile: MetaProfile = null) -> bool:
 
 func has_run_snapshot() -> bool:
 	return FileAccess.file_exists(snapshot_path)
+
+func get_snapshot_summary() -> Dictionary:
+	var snap := load_run_snapshot()
+	if snap.is_empty():
+		return {"exists": false}
+	var map_id := str(snap.get("map_id", "shrine_courtyard"))
+	var m := GameDatabase.get_map(map_id)
+	return {
+		"exists": true,
+		"map_id": map_id,
+		"map_name": m.display_name if m != null else map_id,
+		"wave_number": int(snap.get("wave_number", 1)),
+		"endless_mode": bool(snap.get("endless_mode", false)),
+		"shrine_hp": int(snap.get("shrine_hp", 20)),
+		"max_shrine_hp": int(snap.get("max_shrine_hp", 20)),
+	}
 
 func save_run_snapshot(snapshot: Dictionary) -> bool:
 	var f := FileAccess.open(snapshot_path, FileAccess.WRITE)

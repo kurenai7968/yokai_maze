@@ -1,5 +1,7 @@
 extends Control
 
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/menu/main_menu.tscn"
+
 @onready var board_view: BoardView = $BoardView
 @onready var hud: MinimalHUD = $MinimalHUD
 
@@ -13,13 +15,15 @@ func _ready() -> void:
 	controller.run_finished.connect(_on_run_finished)
 	hud.request_new_run.connect(_start_fresh_run)
 	hud.request_continue_endless.connect(_on_continue_endless)
+	hud.request_return_menu.connect(_on_return_menu)
 	hud.meta_profile_changed.connect(_on_meta_profile_changed)
 
 	board_view.bind_controller(controller)
 	hud.bind(controller, board_view)
 
-	# Auto-resume mid-run snapshot if present
-	if SaveManager.has_run_snapshot():
+	# Honor explicit resume request from MainMenu (or fallback if scene launched directly)
+	if SaveManager.resume_snapshot_requested and SaveManager.has_run_snapshot():
+		SaveManager.resume_snapshot_requested = false
 		var snap := SaveManager.load_run_snapshot()
 		if not controller.load_from_snapshot(snap, profile):
 			_start_fresh_run()
@@ -28,8 +32,8 @@ func _ready() -> void:
 
 func _start_fresh_run() -> void:
 	SaveManager.clear_run_snapshot()
-	var default_map := GameDatabase.get_map("shrine_courtyard")
-	controller.start_new_run(default_map, SaveManager.current_profile)
+	var target_map := GameDatabase.get_map(SaveManager.pending_map_id)
+	controller.start_new_run(target_map, SaveManager.current_profile)
 
 func _on_wave_cleared(_wave_number: int) -> void:
 	# Auto-save mid-run snapshot after every wave clear
@@ -44,6 +48,13 @@ func _on_run_finished(_victory: bool, _magatama_earned: int) -> void:
 	SaveManager.save_profile()
 	if not _victory:
 		SaveManager.clear_run_snapshot()
+
+func _on_return_menu() -> void:
+	SaveManager.save_profile()
+	# Persist snapshot cleanly if returning during BUILD phase after progress
+	if controller.phase == Enums.RunPhase.BUILD and (controller.wave_number > 1 or not controller.get_permanent_towers().is_empty()):
+		SaveManager.save_run_snapshot(controller.to_snapshot())
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 func _on_meta_profile_changed() -> void:
 	SaveManager.save_profile()

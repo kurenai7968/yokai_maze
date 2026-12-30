@@ -18,6 +18,7 @@ var talisman_slot_count: int = 1
 var talisman_power_level: int = 0           # 0: +40%, 1: +60%, 2: +80%, 3: +100%
 var reroll_upgrade_level: int = 0           # 0..3 -> 1..4 rerolls per run
 var equipped_talismans: Array[String] = []  # Array of base shikigami_ids
+var sfx_muted: bool = false
 
 static func create_default(default_recipes: Array[String]) -> MetaProfile:
 	var p := MetaProfile.new()
@@ -151,6 +152,7 @@ func to_dict() -> Dictionary:
 		"talisman_power_level": talisman_power_level,
 		"reroll_upgrade_level": reroll_upgrade_level,
 		"equipped_talismans": equipped_talismans.duplicate(),
+		"sfx_muted": sfx_muted,
 	}
 
 static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProfile:
@@ -176,4 +178,5 @@ static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProf
 	for sid in eq:
 		if p.equipped_talismans.size() < p.talisman_slot_count:
 			p.equipped_talismans.append(str(sid))
+	p.sfx_muted = bool(d.get("sfx_muted", false))
 	return p

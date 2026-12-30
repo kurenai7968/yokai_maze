@@ -31,6 +31,7 @@ var shikigami_by_id: Dictionary = {}  # String -> ShikigamiData
 var recipes_by_id: Dictionary = {}    # String -> RecipeData
 var recipes_ordered: Array[RecipeData] = []
 var maps_by_id: Dictionary = {}       # String -> MapData
+var maps_ordered: Array[MapData] = []
 var standard_waves: Array[WaveData] = []
 
 func _ready() -> void:
@@ -45,29 +46,61 @@ func initialize_if_needed() -> void:
 	_register_standard_waves()
 
 func _register_maps() -> void:
-	# Default 19x11 Sumi-e Shrine Courtyard with 3 Torii Checkpoints & 4 natural stone formations
-	var courtyard := MapData.create(
-		"shrine_courtyard",
-		"古社幽庭",
-		Vector2i(19, 11),
-		Vector2i(0, 5),
-		Vector2i(18, 5),
-		[Vector2i(5, 2), Vector2i(9, 8), Vector2i(13, 2)],
-		[Vector2i(3, 5), Vector2i(7, 5), Vector2i(11, 5), Vector2i(15, 5)]
-	)
-	maps_by_id[courtyard.id] = courtyard
-
-	# Secondary open garden map (no natural obstacles) for testing/variety
-	var open_scroll := MapData.create(
-		"bamboo_scroll",
-		"翠竹長卷",
-		Vector2i(19, 11),
-		Vector2i(0, 2),
-		Vector2i(18, 8),
-		[Vector2i(6, 8), Vector2i(12, 2), Vector2i(12, 8)],
-		[]
-	)
-	maps_by_id[open_scroll.id] = open_scroll
+	maps_by_id.clear()
+	maps_ordered.clear()
+	var list: Array[MapData] = [
+		# 1. Default balanced Sumi-e Shrine Courtyard
+		MapData.create(
+			"shrine_courtyard",
+			"古社幽庭",
+			Vector2i(19, 11),
+			Vector2i(0, 5),
+			Vector2i(18, 5),
+			[Vector2i(5, 2), Vector2i(9, 8), Vector2i(13, 2)],
+			[Vector2i(3, 5), Vector2i(7, 5), Vector2i(11, 5), Vector2i(15, 5)],
+			"三座鳥居與四處古庭巨石，結構均衡，適合初入結界與各類流派。",
+			1
+		),
+		# 2. Open Bamboo Scroll (ultimate maze-building freedom)
+		MapData.create(
+			"bamboo_scroll",
+			"翠竹長卷",
+			Vector2i(19, 11),
+			Vector2i(0, 2),
+			Vector2i(18, 8),
+			[Vector2i(6, 8), Vector2i(12, 2), Vector2i(12, 8)],
+			[],
+			"無天然障礙的開闊竹林長卷，能盡情構築超長蛇形迷宮。",
+			1
+		),
+		# 3. Misty Vermilion Bridge (4 Torii + central mist river barrier)
+		MapData.create(
+			"misty_bridge",
+			"霧鎖朱橋",
+			Vector2i(19, 11),
+			Vector2i(0, 5),
+			Vector2i(18, 5),
+			[Vector2i(4, 1), Vector2i(9, 9), Vector2i(14, 1), Vector2i(14, 9)],
+			[Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5), Vector2i(11, 5), Vector2i(12, 5), Vector2i(13, 5)],
+			"中央霧沼隔絕南北，四座鳥居迫使穢鬼穿越朱橋反覆折返。",
+			2
+		),
+		# 4. Thousand Torii Labyrinth (4 Torii + scattered steles, tactical challenge)
+		MapData.create(
+			"torii_labyrinth",
+			"千本鳥居",
+			Vector2i(19, 11),
+			Vector2i(0, 1),
+			Vector2i(18, 9),
+			[Vector2i(6, 9), Vector2i(9, 1), Vector2i(12, 9), Vector2i(16, 2)],
+			[Vector2i(3, 3), Vector2i(3, 7), Vector2i(7, 5), Vector2i(11, 5), Vector2i(15, 6), Vector2i(9, 7)],
+			"四座交錯鳥居與六座古碑錯落分佈，考驗緊湊佈局與臨場結印節奏。",
+			3
+		),
+	]
+	for m in list:
+		maps_by_id[m.id] = m
+		maps_ordered.append(m)
 
 func _register_base_shikigami() -> void:
 	var list: Array[ShikigamiData] = [
@@ -247,13 +280,13 @@ func _register_standard_waves() -> void:
 	for w in range(1, STANDARD_MAX_WAVE + 1):
 		var is_boss: bool = (w % 5 == 0)
 		var is_flying: bool = (w == 7 or w == 13 or w == 17)
-		var base_hp: float = 38.0 * pow(1.24, w - 1)
+		var base_hp: float = 42.0 * pow(1.26, w - 1)
 		var enemy_id: String = "ink_wisp"
 		var enemy_name: String = "墨影靈"
 		var count: int = 8 + int(w / 2)
-		var interval: float = maxf(0.45, 0.90 - w * 0.018)
-		var speed: float = 2.0 + minf(1.2, w * 0.05)
-		var armor: float = floorf(float(w) / 4.0) * 1.5
+		var interval: float = maxf(0.42, 0.88 - w * 0.018)
+		var speed: float = 2.05 + minf(1.25, w * 0.052)
+		var armor: float = floorf(float(w) / 3.0) * 1.75
 		var reward: int = 3 + int(w / 4)
 		var clear_bonus: int = 18 + w * 2
 
@@ -262,17 +295,17 @@ func _register_standard_waves() -> void:
 			enemy_name = "墨雲大靈（王）"
 			count = 1
 			interval = 1.0
-			base_hp *= 9.5
-			speed = 1.45
-			armor += 4.0
-			reward = 30 + w * 2
+			base_hp *= 10.5
+			speed = 1.50
+			armor += 4.5
+			reward = 32 + w * 2
 			clear_bonus = 35 + w * 3
 		elif is_flying:
 			enemy_id = "paper_crane_spirit"
 			enemy_name = "玄鶴飛靈（空軍）"
-			count = 7 + int(w / 3)
-			base_hp *= 0.80
-			speed = 2.45
+			count = 8 + int(w / 3)
+			base_hp *= 0.84
+			speed = 2.65
 			armor = maxf(0.0, armor - 1.0)
 
 		standard_waves.append(WaveData.create(
@@ -290,23 +323,23 @@ func generate_endless_wave(wave_number: int) -> WaveData:
 	var extra: int = maxi(1, wave_number - STANDARD_MAX_WAVE)
 	var is_boss: bool = (wave_number % 5 == 0)
 	var is_flying: bool = (not is_boss) and (wave_number % 4 == 3)
-	var w20_hp: float = 38.0 * pow(1.24, STANDARD_MAX_WAVE - 1)
+	var w20_hp: float = 42.0 * pow(1.26, STANDARD_MAX_WAVE - 1)
 	var hp: float = w20_hp * pow(1.32, extra)
 	var count: int = 1 if is_boss else 16 + mini(14, extra)
 	if is_boss:
-		hp *= 10.5
+		hp *= 11.0
 	elif is_flying:
-		hp *= 0.82
+		hp *= 0.85
 	var e_name: String = "無盡墨王（王）" if is_boss else ("無盡玄鶴（空軍）" if is_flying else "無盡墨靈")
 	return WaveData.create(
 		wave_number,
 		"endless_%d" % wave_number,
 		e_name,
 		count,
-		0.45,
+		0.42,
 		roundf(hp),
-		1.55 if is_boss else 2.8,
-		8.0 + extra * 1.5,
+		1.60 if is_boss else 2.85,
+		10.5 + extra * 1.8,
 		is_flying,
 		is_boss,
 		60 if is_boss else 8,
@@ -335,3 +368,19 @@ func get_summon_upgrade_cost(current_level: int) -> int:
 func get_tier_odds(summon_level: int) -> Array:
 	var lv: int = clampi(summon_level, 1, MAX_SUMMON_LEVEL)
 	return SUMMON_TIER_ODDS[lv]
+
+# Base shikigami use their own Meta upgrade level; Great Yokai / Deities inherit
+# the rounded average Meta upgrade level of their recipe ingredients so late-game builds scale.
+func get_effective_meta_level(shikigami_id: String, profile: MetaProfile) -> int:
+	if profile == null:
+		return 0
+	var sd: ShikigamiData = shikigami_by_id.get(shikigami_id)
+	if sd == null or not sd.is_special:
+		return profile.get_tower_upgrade_level(shikigami_id)
+	for r in recipes_ordered:
+		if r.result_tower_id == shikigami_id and not r.ingredients.is_empty():
+			var total_lv: float = 0.0
+			for ing in r.ingredients:
+				total_lv += float(profile.get_tower_upgrade_level(str(ing["shikigami_id"])))
+			return int(roundf(total_lv / float(r.ingredients.size())))
+	return profile.get_tower_upgrade_level(shikigami_id)

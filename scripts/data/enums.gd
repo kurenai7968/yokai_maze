@@ -31,6 +31,37 @@ enum TargetMode {
 	AIR_PRIORITY = 2,
 }
 
+enum TargetPriority {
+	FIRST = 0,       # 最接近終點
+	HIGHEST_HP = 1,  # 血量最高
+	LOWEST_HP = 2,   # 血量最低
+	AIR_FIRST = 3,   # 優先對空
+}
+
+static func target_mode_name(mode: int) -> String:
+	match mode:
+		TargetMode.GROUND_ONLY:
+			return "僅對地"
+		TargetMode.AIR_AND_GROUND:
+			return "對空對地"
+		TargetMode.AIR_PRIORITY:
+			return "對空特化"
+		_:
+			return "未知"
+
+static func target_priority_name(priority: int) -> String:
+	match priority:
+		TargetPriority.FIRST:
+			return "最接近終點"
+		TargetPriority.HIGHEST_HP:
+			return "血量最高"
+		TargetPriority.LOWEST_HP:
+			return "血量最低"
+		TargetPriority.AIR_FIRST:
+			return "優先對空"
+		_:
+			return "最接近終點"
+
 static func tier_name(tier: int) -> String:
 	match tier:
 		Tier.PAPER:

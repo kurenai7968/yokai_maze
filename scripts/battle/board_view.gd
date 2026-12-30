@@ -3,23 +3,36 @@ extends Control
 
 signal pending_cell_changed(cell: Vector2i, preview_info: Dictionary)
 signal candidate_clicked(instance_id: int)
+signal tower_selected(instance_id: int)
+
+const MAX_DAMAGE_POPUPS: int = 36
+const MAX_VFX_EFFECTS: int = 80
 
 var controller: RunController
 var remove_lantern_mode: bool = false
 var pending_cell: Vector2i = Vector2i(-1, -1)
 var pending_preview: Dictionary = {}
+var selected_tower_id: int = -1
+var highlighted_recipe_tower_ids: Array[int] = []
 
-# Active attack VFX beams: [{"from": Vector2, "to": Vector2, "color": Color, "ttl": float}]
-var vfx_beams: Array[Dictionary] = []
+# Typed combat VFX: {"kind": String, "from": Vector2, "to": Vector2, "color": Color, "ttl": float, "max_ttl": float}
+var vfx_effects: Array[Dictionary] = []
+# Cell bursts (place / keep / merge / synthesize / remove)
+var cell_bursts: Array[Dictionary] = []
+# Floating damage numbers: {"pos": Vector2, "text": String, "color": Color, "ttl": float, "max_ttl": float}
+var damage_popups: Array[Dictionary] = []
 
 var _cell_size: float = 44.0
 var _board_origin: Vector2 = Vector2.ZERO
+var _anim_time: float = 0.0
 
 func bind_controller(p_controller: RunController) -> void:
 	controller = p_controller
 	controller.state_changed.connect(_on_state_changed)
-	controller.attack_vfx.connect(_on_attack_vfx)
+	controller.combat_vfx.connect(_on_combat_vfx)
+	controller.cell_vfx.connect(_on_cell_vfx)
 	clear_pending()
+	select_tower(-1)
 	queue_redraw()
 
 func clear_pending() -> void:
@@ -27,6 +40,23 @@ func clear_pending() -> void:
 	pending_preview = {}
 	emit_signal("pending_cell_changed", pending_cell, pending_preview)
 	queue_redraw()
+
+func select_tower(instance_id: int) -> void:
+	if selected_tower_id == instance_id:
+		queue_redraw()
+		return
+	selected_tower_id = instance_id
+	emit_signal("tower_selected", selected_tower_id)
+	queue_redraw()
+
+func set_highlighted_recipe_towers(ids: Array[int]) -> void:
+	highlighted_recipe_tower_ids = ids.duplicate()
+	queue_redraw()
+
+func clear_recipe_highlights() -> void:
+	if not highlighted_recipe_tower_ids.is_empty():
+		highlighted_recipe_tower_ids.clear()
+		queue_redraw()
 
 func confirm_pending_placement() -> bool:
 	if controller == null or pending_cell.x < 0:
@@ -43,31 +73,90 @@ func _on_state_changed() -> void:
 			clear_pending()
 	if controller != null and controller.phase == Enums.RunPhase.COMBAT:
 		remove_lantern_mode = false
+	if controller != null and selected_tower_id != -1:
+		if controller.get_tower_by_id(selected_tower_id) == null:
+			select_tower(-1)
 	queue_redraw()
 
-func _on_attack_vfx(from_cell: Vector2, to_pos: Vector2, color: Color) -> void:
-	vfx_beams.append({
-		"from": from_cell,
+func _on_combat_vfx(effect_kind: String, from_pos: Vector2, to_pos: Vector2, color: Color, damage: float) -> void:
+	if vfx_effects.size() >= MAX_VFX_EFFECTS:
+		vfx_effects.pop_front()
+	var duration: float = 0.22 if (effect_kind == "chain" or effect_kind == "anti_air_chain" or effect_kind == "frost_shred") else 0.18
+	vfx_effects.append({
+		"kind": effect_kind,
+		"from": from_pos,
 		"to": to_pos,
 		"color": color,
-		"ttl": 0.16,
+		"ttl": duration,
+		"max_ttl": duration,
+	})
+	if damage >= 1.0:
+		if damage_popups.size() >= MAX_DAMAGE_POPUPS:
+			damage_popups.pop_front()
+		var pop_col := color.darkened(0.15)
+		var label := str(int(roundf(damage)))
+		if effect_kind == "shred" or effect_kind == "frost_shred":
+			label += " 破"
+		elif effect_kind == "burn" or effect_kind == "burn_slow":
+			pop_col = Color("#C84B31")
+		damage_popups.append({
+			"pos": to_pos + Vector2(randf_range(-0.18, 0.18), -0.25),
+			"text": label,
+			"color": pop_col,
+			"ttl": 0.52,
+			"max_ttl": 0.52,
+		})
+
+func _on_cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: String) -> void:
+	var dur: float = 0.78 if effect_kind == "synthesize" else (0.48 if effect_kind == "merge" else 0.34)
+	cell_bursts.append({
+		"kind": effect_kind,
+		"cell": cell,
+		"color": color,
+		"label": label,
+		"ttl": dur,
+		"max_ttl": dur,
 	})
 
 func _process(delta: float) -> void:
 	if controller == null:
 		return
 	var needs_redraw: bool = false
+	_anim_time += delta
+
 	if controller.phase == Enums.RunPhase.COMBAT:
 		controller.step_combat(delta)
 		needs_redraw = true
 
-	if not vfx_beams.is_empty():
-		var alive_beams: Array[Dictionary] = []
-		for b in vfx_beams:
+	if not highlighted_recipe_tower_ids.is_empty():
+		needs_redraw = true
+
+	if not vfx_effects.is_empty():
+		var alive_fx: Array[Dictionary] = []
+		for fx in vfx_effects:
+			fx["ttl"] = float(fx["ttl"]) - delta
+			if float(fx["ttl"]) > 0.0:
+				alive_fx.append(fx)
+		vfx_effects = alive_fx
+		needs_redraw = true
+
+	if not cell_bursts.is_empty():
+		var alive_b: Array[Dictionary] = []
+		for b in cell_bursts:
 			b["ttl"] = float(b["ttl"]) - delta
 			if float(b["ttl"]) > 0.0:
-				alive_beams.append(b)
-		vfx_beams = alive_beams
+				alive_b.append(b)
+		cell_bursts = alive_b
+		needs_redraw = true
+
+	if not damage_popups.is_empty():
+		var alive_p: Array[Dictionary] = []
+		for p in damage_popups:
+			p["ttl"] = float(p["ttl"]) - delta
+			p["pos"] = Vector2(p["pos"]) + Vector2(0.0, -0.75 * delta)
+			if float(p["ttl"]) > 0.0:
+				alive_p.append(p)
+		damage_popups = alive_p
 		needs_redraw = true
 
 	if needs_redraw:
@@ -99,6 +188,8 @@ func _gui_input(event: InputEvent) -> void:
 		_compute_layout()
 		var cell := _screen_to_cell(event.position)
 		if not controller.map_data.is_in_bounds(cell):
+			select_tower(-1)
+			clear_pending()
 			return
 		_handle_cell_tap(cell)
 
@@ -109,32 +200,53 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 			remove_lantern_mode = false
 		return
 
+	# Clicking any existing permanent tower selects it for inspection + range ring in ANY phase!
+	var existing_tower := controller.get_tower_at(cell)
+	if existing_tower != null and not existing_tower.is_candidate:
+		clear_pending()
+		select_tower(existing_tower.instance_id)
+		if SoundManager != null:
+			SoundManager.play("tap")
+		return
+
 	if controller.phase == Enums.RunPhase.BUILD:
+		select_tower(-1)
 		# Two-step placement: 1st tap previews path & step delta; 2nd tap on same valid cell confirms
 		if cell == pending_cell and bool(pending_preview.get("valid", false)):
 			confirm_pending_placement()
 		else:
 			pending_cell = cell
 			pending_preview = controller.preview_place_candidate(cell)
+			if SoundManager != null:
+				SoundManager.play("tap" if bool(pending_preview.get("valid", false)) else "invalid")
 			emit_signal("pending_cell_changed", pending_cell, pending_preview)
 			queue_redraw()
 	elif controller.phase == Enums.RunPhase.PICK:
-		var t := controller.get_tower_at(cell)
-		if t != null and t.is_candidate:
-			emit_signal("candidate_clicked", t.instance_id)
+		if existing_tower != null and existing_tower.is_candidate:
+			emit_signal("candidate_clicked", existing_tower.instance_id)
+		else:
+			select_tower(-1)
+	else:
+		# COMBAT / VICTORY / DEFEAT: tapping non-tower deselects inspector
+		select_tower(-1)
 
 func _draw() -> void:
 	if controller == null or controller.map_data == null:
 		return
 	_compute_layout()
 	var g := controller.map_data.grid_size
-	var font := ThemeDB.fallback_font
+	var font := _get_ui_font()
 
-	# 1. Warm washi paper backdrop
+	# 1. Warm washi paper backdrop with procedural/custom paper texture
 	var board_rect := Rect2(_board_origin, Vector2(g.x, g.y) * _cell_size)
-	draw_rect(board_rect.grow(8.0), Color("#E8DEC8"), true)
-	draw_rect(board_rect, Color("#F6F0E4"), true)
-	draw_rect(board_rect, Color("#4A443C"), false, 2.5)
+	draw_rect(board_rect.grow(10.0), Color("#E3D7BF"), true)
+	draw_rect(board_rect.grow(10.0), Color("#6B6053"), false, 1.5)
+	var washi := ArtRegistry.get_washi_texture() if ArtRegistry != null else null
+	if washi != null:
+		draw_texture_rect(washi, board_rect, true)
+	else:
+		draw_rect(board_rect, Color("#F6F0E4"), true)
+	draw_rect(board_rect, Color("#3E3831"), false, 2.6)
 
 	# 2. Grid cells & ink lines
 	for x in range(g.x):
@@ -143,28 +255,28 @@ func _draw() -> void:
 			var rect := Rect2(_board_origin + Vector2(x, y) * _cell_size, Vector2(_cell_size, _cell_size))
 			var ct := controller.pathfinder.get_cell_type(c)
 			if ct == Enums.CellType.BLOCKED_FIXED:
-				# Natural sumi-ink stone formation
-				draw_rect(rect.grow(-2.0), Color("#7D776D"), true)
-				draw_rect(rect.grow(-5.0), Color("#5B564E"), false, 1.5)
+				_draw_natural_obstacle(rect)
 			elif ct == Enums.CellType.STONE_LANTERN:
-				# Sealing Stone Lantern (封印石燈)
-				draw_rect(rect.grow(-3.0), Color("#3F3D39"), true)
-				draw_rect(rect.grow(-8.0), Color("#B8AF9E"), false, 1.5)
-				if remove_lantern_mode and controller.phase != Enums.RunPhase.COMBAT:
-					draw_rect(rect.grow(-2.0), Color("#C43B2B"), false, 2.5)
-			draw_rect(rect, Color(0.25, 0.22, 0.19, 0.16), false, 1.0)
+				_draw_stone_lantern(rect)
+			draw_rect(rect, Color(0.25, 0.22, 0.19, 0.15), false, 1.0)
 
-	# 3. Current ground maze path (ink wash dashed line)
+	# 3. Current ground maze path (ink wash line)
 	var cur_path := controller.pathfinder.compute_full_path()
-	_draw_grid_polyline(cur_path, Color(0.22, 0.20, 0.18, 0.45), 2.5)
+	_draw_grid_polyline(cur_path, Color(0.22, 0.20, 0.18, 0.42), 2.6)
 
 	# 4. Upcoming Air Wave preview line during BUILD / PICK
 	var upcoming := controller.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
 		var fly_path := controller.pathfinder.compute_flying_path()
-		_draw_grid_polyline(fly_path, Color(0.22, 0.47, 0.65, 0.72), 3.0)
+		_draw_dashed_grid_polyline(fly_path, Color(0.18, 0.44, 0.65, 0.80), 3.0)
 
-	# 5. Two-step placement preview path & badge
+	# 5. Selected tower Attack Range Circle (drawn beneath towers so tokens pop cleanly)
+	if selected_tower_id != -1:
+		var sel := controller.get_tower_by_id(selected_tower_id)
+		if sel != null:
+			_draw_selected_tower_range(sel, font)
+
+	# 6. Two-step placement preview path & badge
 	if controller.phase == Enums.RunPhase.BUILD and pending_cell.x >= 0:
 		var p_rect := Rect2(_board_origin + Vector2(pending_cell) * _cell_size, Vector2(_cell_size, _cell_size))
 		if bool(pending_preview.get("valid", false)):
@@ -180,47 +292,95 @@ func _draw() -> void:
 			draw_line(p_rect.position + Vector2(6, 6), p_rect.end - Vector2(6, 6), Color("#B02020"), 3.0)
 			draw_line(Vector2(p_rect.end.x - 6, p_rect.position.y + 6), Vector2(p_rect.position.x + 6, p_rect.end.y - 6), Color("#B02020"), 3.0)
 
-	# 6. Waypoints (Spawn, Torii Checkpoints, Shrine Goal)
-	_draw_waypoint(controller.map_data.spawn_cell, "入", Color("#3B5998"), font)
+	# 7. Waypoints (Spawn, Torii Checkpoints, Shrine Goal)
+	_draw_waypoint(controller.map_data.spawn_cell, "入", Color("#2A547D"), font)
 	var cp_labels: Array[String] = ["一", "二", "三", "四", "五"]
 	for i in range(controller.map_data.checkpoints.size()):
 		var lbl: String = cp_labels[i] if i < cp_labels.size() else str(i + 1)
 		_draw_waypoint(controller.map_data.checkpoints[i], lbl, Color("#C43B2B"), font)
 	_draw_waypoint(controller.map_data.goal_cell, "社", Color("#B58900"), font)
 
-	# 7. Shikigami Towers & Candidates
+	# 8. Shikigami Towers & Candidates
 	for t in controller.towers:
 		_draw_tower(t, font)
 
-	# 8. Enemies
+	# 9. Cell bursts (place ripples / merge / Great Yokai synthesis seal)
+	for b in cell_bursts:
+		_draw_cell_burst(b, font)
+
+	# 10. Enemies
 	for e in controller.enemies:
 		if not e.alive:
 			continue
-		var pos := _grid_to_center(e.position)
-		var r: float = _cell_size * (0.38 if e.is_boss else (0.24 if e.is_flying else 0.27))
-		var body_color: Color = Color("#2C2A2E") if not e.is_flying else Color("#3E6B89")
-		if e.is_boss:
-			body_color = Color("#4A1E2E")
-		draw_circle(pos, r, body_color)
-		if e.slow_timer > 0.0:
-			draw_arc(pos, r + 2.0, 0.0, TAU, 16, Color("#56B4E9"), 2.0)
-		if e.burn_timer > 0.0:
-			draw_arc(pos, r + 4.0, 0.0, TAU, 16, Color("#E66100"), 1.8)
-		# HP bar
-		var bar_w := _cell_size * 0.72
-		var bar_pos := pos + Vector2(-bar_w * 0.5, -r - 7.0)
-		var ratio := clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0)
-		draw_rect(Rect2(bar_pos, Vector2(bar_w, 4.0)), Color("#2A2A2A"), true)
-		draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, 4.0)), Color("#C43B2B"), true)
+		_draw_enemy(e)
 
-	# 9. Ink-stroke attack VFX
-	for b in vfx_beams:
-		var p1 := _grid_to_center(b["from"])
-		var p2 := _grid_to_center(b["to"])
-		var alpha := clampf(float(b["ttl"]) / 0.16, 0.0, 1.0)
-		var col: Color = b["color"]
-		col.a = alpha * 0.85
-		draw_line(p1, p2, col, 2.6)
+	# 11. Rich Sumi-e Combat VFX
+	for fx in vfx_effects:
+		_draw_combat_vfx(fx)
+
+	# 12. Floating damage numbers
+	for p in damage_popups:
+		var pos := _grid_to_center(p["pos"])
+		var alpha := clampf(float(p["ttl"]) / maxf(0.01, float(p["max_ttl"])), 0.0, 1.0)
+		var col: Color = p["color"]
+		col.a = alpha
+		draw_string(font, pos + Vector2(-18.0, 0.0), str(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, col)
+
+func _get_ui_font() -> Font:
+	var cf := ArtRegistry.get_custom_font() if ArtRegistry != null else null
+	return cf if cf != null else ThemeDB.fallback_font
+
+func _draw_natural_obstacle(rect: Rect2) -> void:
+	var center := rect.get_center()
+	var r := _cell_size * 0.42
+	# Soft sumi-ink mountain boulder silhouette
+	var pts := PackedVector2Array([
+		center + Vector2(-r, r * 0.65),
+		center + Vector2(-r * 0.72, -r * 0.42),
+		center + Vector2(-r * 0.12, -r * 0.85),
+		center + Vector2(r * 0.52, -r * 0.52),
+		center + Vector2(r * 0.92, r * 0.48),
+		center + Vector2(r * 0.35, r * 0.82),
+	])
+	draw_colored_polygon(pts, Color("#7A7469"))
+	draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#4E4941"), 1.6, true)
+
+func _draw_stone_lantern(rect: Rect2) -> void:
+	var center := rect.get_center()
+	var w := _cell_size * 0.32
+	# Traditional Toro stone lantern silhouette
+	draw_rect(rect.grow(-4.0), Color("#423F3B"), true)
+	draw_rect(rect.grow(-7.5), Color("#635E56"), false, 1.4)
+	# Warm faint inner candle glow
+	draw_circle(center, w * 0.38, Color(0.95, 0.84, 0.58, 0.65))
+	if remove_lantern_mode and controller.phase != Enums.RunPhase.COMBAT:
+		draw_rect(rect.grow(-2.0), Color("#C43B2B"), false, 2.6)
+
+func _draw_selected_tower_range(t: TowerInstance, font: Font) -> void:
+	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+	if s_data == null:
+		return
+	var center := _grid_to_center(Vector2(t.cell))
+	var radius_px: float = s_data.attack_range * _cell_size
+	var ink_col: Color = s_data.ink_color
+	draw_circle(center, radius_px, Color(ink_col.r, ink_col.g, ink_col.b, 0.10))
+	# Dashed perimeter arc
+	var segments: int = 36
+	for i in range(segments):
+		if i % 2 == 1:
+			continue
+		var a0: float = float(i) / float(segments) * TAU
+		var a1: float = float(i + 1) / float(segments) * TAU
+		draw_arc(center, radius_px, a0, a1, 4, Color(ink_col.r, ink_col.g, ink_col.b, 0.72), 2.0)
+	draw_string(
+		font,
+		center + Vector2(-28.0, -radius_px - 6.0),
+		"射程 %.1f" % s_data.attack_range,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		56.0,
+		11,
+		ink_col.darkened(0.2)
+	)
 
 func _draw_grid_polyline(pts: PackedVector2Array, color: Color, width: float) -> void:
 	if pts.size() < 2:
@@ -230,31 +390,228 @@ func _draw_grid_polyline(pts: PackedVector2Array, color: Color, width: float) ->
 		screen_pts.append(_grid_to_center(p))
 	draw_polyline(screen_pts, color, width, true)
 
+func _draw_dashed_grid_polyline(pts: PackedVector2Array, color: Color, width: float) -> void:
+	if pts.size() < 2:
+		return
+	for i in range(pts.size() - 1):
+		var a := _grid_to_center(pts[i])
+		var b := _grid_to_center(pts[i + 1])
+		var dist := a.distance_to(b)
+		var dir := (b - a).normalized()
+		var dash_len: float = 10.0
+		var gap_len: float = 7.0
+		var d: float = 0.0
+		while d < dist:
+			var p1 := a + dir * d
+			var p2 := a + dir * minf(dist, d + dash_len)
+			draw_line(p1, p2, color, width)
+			d += dash_len + gap_len
+
 func _draw_waypoint(cell: Vector2i, label: String, color: Color, font: Font) -> void:
 	var center := _grid_to_center(Vector2(cell))
 	var r := _cell_size * 0.36
-	draw_circle(center, r, Color(color.r, color.g, color.b, 0.18))
-	draw_arc(center, r, 0.0, TAU, 20, color, 2.2)
-	draw_string(font, center + Vector2(-8.0, 5.0), label, HORIZONTAL_ALIGNMENT_CENTER, 16.0, 14, color)
+	draw_circle(center, r, Color(color.r, color.g, color.b, 0.16))
+	draw_arc(center, r, 0.0, TAU, 24, color, 2.2)
+	draw_string(font, center + Vector2(-9.0, 5.0), label, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 14, color)
 
 func _draw_tower(t: TowerInstance, font: Font) -> void:
 	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
 	var center := _grid_to_center(Vector2(t.cell))
 	var ink_col: Color = s_data.ink_color if s_data != null else Color("#3A3A3A")
 	var tier_col: Color = Enums.tier_color(t.tier)
-	var r: float = _cell_size * (0.40 if (s_data != null and s_data.is_special) else 0.35)
+	var is_special: bool = s_data != null and s_data.is_special
+	var r: float = _cell_size * (0.41 if is_special else 0.35)
 
-	# Soft sumi-e ink halo
+	# Recipe highlight pulse (from Codex or Sidebar selection)
+	if highlighted_recipe_tower_ids.has(t.instance_id):
+		var pulse := 0.5 + 0.5 * sin(_anim_time * 6.5)
+		draw_circle(center, r + 6.0 + pulse * 3.0, Color(0.86, 0.65, 0.12, 0.25 + pulse * 0.2))
+		draw_arc(center, r + 5.0 + pulse * 2.5, 0.0, TAU, 24, Color("#D4A017"), 2.8)
+
+	# Selected tower highlight
+	if t.instance_id == selected_tower_id:
+		draw_arc(center, r + 4.5, 0.0, TAU, 28, Color("#C43B2B"), 2.6)
+
+	# Soft sumi-e ink halo + parchment disk
 	draw_circle(center, r + 2.0, Color(ink_col.r, ink_col.g, ink_col.b, 0.22))
 	draw_circle(center, r, Color("#FAF6EE"))
-	draw_arc(center, r, 0.0, TAU, 24, tier_col, 3.0 if t.tier >= Enums.Tier.VERMILION else 2.0)
 
+	# Custom PNG sprite if available via ArtRegistry, else upgraded procedural Sumi-e emblem
+	var sprite := ArtRegistry.get_shikigami_sprite(t.shikigami_id) if ArtRegistry != null else null
+	if sprite != null:
+		var sp_sz := r * 1.65
+		draw_texture_rect(sprite, Rect2(center - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
+	else:
+		_draw_shikigami_motif(t.shikigami_id, center, r, ink_col)
+		var kanji: String = s_data.kanji_seal if s_data != null else "?"
+		draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, ink_col)
+
+	# Tier border & inner divine ring
+	draw_arc(center, r, 0.0, TAU, 24, tier_col, 3.0 if t.tier >= Enums.Tier.VERMILION else 2.0)
 	if t.tier >= Enums.Tier.GOLD:
 		draw_arc(center, r - 4.0, 0.0, TAU, 24, tier_col, 1.5)
+	if is_special:
+		# Four cardinal gold diamond accents for Great Yokai / Deities
+		for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
+			var pt := center + Vector2(cos(angle), sin(angle)) * (r + 1.5)
+			draw_circle(pt, 2.5, Color("#C6932B"))
+
 	if t.is_candidate:
-		# Highlight ring for current-round draft candidates
 		var rect := Rect2(_board_origin + Vector2(t.cell) * _cell_size, Vector2(_cell_size, _cell_size))
 		draw_rect(rect.grow(-2.0), Color("#D4A017"), false, 2.4)
 
-	var kanji: String = s_data.kanji_seal if s_data != null else "?"
-	draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, ink_col)
+func _draw_shikigami_motif(sid: String, center: Vector2, r: float, col: Color) -> void:
+	var soft := Color(col.r, col.g, col.b, 0.18)
+	match sid:
+		"kitsune", "kyubi":
+			# Subtle twin fox-ear ink brush strokes at top
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-r * 0.55, -r * 0.35),
+				center + Vector2(-r * 0.42, -r * 0.92),
+				center + Vector2(-r * 0.10, -r * 0.58),
+			]), soft)
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(r * 0.55, -r * 0.35),
+				center + Vector2(r * 0.42, -r * 0.92),
+				center + Vector2(r * 0.10, -r * 0.58),
+			]), soft)
+		"yukionna", "yuki_hime":
+			# 6-spoke frost crystal watermark
+			for k in range(3):
+				var a := float(k) * PI / 3.0
+				var v := Vector2(cos(a), sin(a)) * (r * 0.72)
+				draw_line(center - v, center + v, soft, 1.5)
+		"raiju", "raijin":
+			# Ring of tomoe thunder dots
+			for k in range(6):
+				var a := float(k) * TAU / 6.0
+				draw_circle(center + Vector2(cos(a), sin(a)) * (r * 0.68), 2.2, soft)
+		"karasu", "daitengu":
+			# Feather wing arcs
+			draw_arc(center, r * 0.72, -PI * 0.85, -PI * 0.15, 10, soft, 2.5)
+			draw_arc(center, r * 0.72, PI * 0.15, PI * 0.85, 10, soft, 2.5)
+		"amaterasu_avatar":
+			# Radiant sun rays
+			for k in range(8):
+				var a := float(k) * TAU / 8.0
+				draw_line(center + Vector2(cos(a), sin(a)) * (r * 0.55), center + Vector2(cos(a), sin(a)) * (r * 0.92), soft, 2.0)
+
+func _draw_enemy(e: EnemyInstance) -> void:
+	var pos := _grid_to_center(e.position)
+	var r: float = _cell_size * (0.38 if e.is_boss else (0.25 if e.is_flying else 0.27))
+	var sprite := ArtRegistry.get_enemy_sprite(e.enemy_type_id) if ArtRegistry != null else null
+
+	if sprite != null:
+		var sp_sz := r * 2.2
+		draw_texture_rect(sprite, Rect2(pos - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
+	else:
+		var body_color: Color = Color("#2C2A2E") if not e.is_flying else Color("#2A547D")
+		if e.is_boss:
+			body_color = Color("#4A1E2E")
+		if e.is_flying:
+			# Origami paper-crane diamond wings
+			var wing := PackedVector2Array([
+				pos + Vector2(0.0, -r),
+				pos + Vector2(r * 1.25, 0.0),
+				pos + Vector2(0.0, r * 0.8),
+				pos + Vector2(-r * 1.25, 0.0),
+			])
+			draw_colored_polygon(wing, body_color)
+			draw_polyline(wing + PackedVector2Array([wing[0]]), Color("#DCE8F2"), 1.2, true)
+		else:
+			draw_circle(pos, r, body_color)
+			if e.is_boss:
+				draw_arc(pos, r + 2.0, 0.0, TAU, 20, Color("#C43B2B"), 2.2)
+
+	# Status auras
+	if e.slow_timer > 0.0:
+		draw_arc(pos, r + 2.5, 0.0, TAU, 16, Color("#4AA3DF"), 2.0)
+	if e.burn_timer > 0.0:
+		draw_arc(pos, r + 4.5, 0.0, TAU, 16, Color("#E66100"), 1.8)
+	if e.shred_timer > 0.0:
+		draw_arc(pos, r + 6.5, 0.0, PI, 10, Color("#4F772D"), 1.8)
+
+	# HP bar
+	var bar_w := _cell_size * (0.90 if e.is_boss else 0.72)
+	var bar_pos := pos + Vector2(-bar_w * 0.5, -r - 8.0)
+	var ratio := clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w, 4.0)), Color("#2A2A2A"), true)
+	draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, 4.0)), Color("#C43B2B"), true)
+
+func _draw_combat_vfx(fx: Dictionary) -> void:
+	var p1 := _grid_to_center(fx["from"])
+	var p2 := _grid_to_center(fx["to"])
+	var t := clampf(float(fx["ttl"]) / maxf(0.01, float(fx["max_ttl"])), 0.0, 1.0)
+	var col: Color = fx["color"]
+	col.a = t * 0.9
+	var kind: String = str(fx["kind"])
+
+	match kind:
+		"chain", "anti_air_chain":
+			# Jagged gold-ink lightning bolt
+			var pts := PackedVector2Array([p1])
+			var segs: int = 5
+			var dir := p2 - p1
+			var perp := Vector2(-dir.y, dir.x).normalized()
+			for i in range(1, segs):
+				var frac := float(i) / float(segs)
+				var offset := sin(float(i) * 4.3 + t * 20.0) * 7.0
+				pts.append(p1 + dir * frac + perp * offset)
+			pts.append(p2)
+			draw_polyline(pts, col, 2.8, true)
+			draw_circle(p2, 5.0 * t, col)
+		"burn", "burn_slow":
+			# Foxfire trail + expanding ember ring
+			draw_line(p1, p2, col, 2.4)
+			var orb_pos := p1.lerp(p2, 1.0 - t * 0.4)
+			draw_circle(orb_pos, 4.5 * t, Color(0.95, 0.42, 0.16, t))
+			draw_arc(p2, (1.0 - t) * 18.0 + 4.0, 0.0, TAU, 16, Color(0.92, 0.35, 0.15, t), 2.0)
+		"slow", "rapid_slow", "frost_shred":
+			# Frost-ink expanding ripple & snow cross
+			draw_line(p1, p2, col, 2.0)
+			var rad := (1.0 - t) * 20.0 + 5.0
+			draw_arc(p2, rad, 0.0, TAU, 18, Color(0.32, 0.62, 0.85, t * 0.9), 2.2)
+			for k in range(3):
+				var a := float(k) * PI / 3.0
+				var v := Vector2(cos(a), sin(a)) * (8.0 * t)
+				draw_line(p2 - v, p2 + v, Color(0.6, 0.85, 1.0, t), 1.5)
+		"shred":
+			# Twin armor-shatter slash
+			draw_line(p1, p2, col, 2.2)
+			var s_len := 10.0
+			draw_line(p2 + Vector2(-s_len, -s_len), p2 + Vector2(s_len, s_len), Color(0.31, 0.55, 0.22, t), 2.6)
+			draw_line(p2 + Vector2(s_len, -s_len), p2 + Vector2(-s_len, s_len), Color(0.31, 0.55, 0.22, t), 2.0)
+		"double_strike":
+			# Twin parallel ink claw trails
+			var dir := (p2 - p1).normalized()
+			var perp := Vector2(-dir.y, dir.x) * 3.5
+			draw_line(p1 + perp, p2 + perp, col, 2.2)
+			draw_line(p1 - perp, p2 - perp, col, 2.2)
+		_:
+			draw_line(p1, p2, col, 2.4)
+
+func _draw_cell_burst(b: Dictionary, font: Font) -> void:
+	var center := _grid_to_center(Vector2(b["cell"]))
+	var progress := 1.0 - clampf(float(b["ttl"]) / maxf(0.01, float(b["max_ttl"])), 0.0, 1.0)
+	var alpha := 1.0 - progress
+	var col: Color = b["color"]
+	col.a = alpha * 0.9
+	var kind: String = str(b["kind"])
+
+	if kind == "synthesize":
+		# Grand golden octagonal seal + expanding ink ring
+		var r1 := _cell_size * (0.45 + progress * 1.15)
+		var r2 := _cell_size * (0.30 + progress * 0.70)
+		draw_arc(center, r1, 0.0, TAU, 8, Color(0.84, 0.62, 0.16, alpha), 3.4)
+		draw_arc(center, r2, progress * PI, progress * PI + TAU, 8, col, 2.4)
+		var lbl := str(b["label"])
+		if not lbl.is_empty():
+			draw_string(font, center + Vector2(-48.0, -r2 - 6.0), "★ " + lbl, HORIZONTAL_ALIGNMENT_CENTER, 96.0, 14, Color(0.77, 0.23, 0.17, alpha))
+	elif kind == "merge":
+		var r := _cell_size * (0.35 + progress * 0.85)
+		draw_arc(center, r, 0.0, TAU, 24, col, 3.0)
+		draw_circle(center, r * 0.5, Color(col.r, col.g, col.b, alpha * 0.22))
+	else:
+		# Subtle placement / remove ink ripple
+		var r := _cell_size * (0.28 + progress * 0.52)
+		draw_arc(center, r, 0.0, TAU, 20, col, 2.0)

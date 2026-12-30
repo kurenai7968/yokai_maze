@@ -3,6 +3,8 @@ extends Resource
 
 @export var id: String = ""
 @export var display_name: String = ""
+@export var description: String = ""
+@export var difficulty: int = 1
 @export var grid_size: Vector2i = Vector2i(19, 11)
 @export var spawn_cell: Vector2i = Vector2i(0, 5)
 @export var goal_cell: Vector2i = Vector2i(18, 5)
@@ -16,11 +18,15 @@ static func create(
 	p_spawn: Vector2i,
 	p_goal: Vector2i,
 	p_checkpoints: Array[Vector2i],
-	p_obstacles: Array[Vector2i] = []
+	p_obstacles: Array[Vector2i] = [],
+	p_description: String = "",
+	p_difficulty: int = 1
 ) -> MapData:
 	var data := MapData.new()
 	data.id = p_id
 	data.display_name = p_name
+	data.description = p_description
+	data.difficulty = clampi(p_difficulty, 1, 3)
 	data.grid_size = p_size
 	data.spawn_cell = p_spawn
 	data.goal_cell = p_goal
@@ -43,3 +49,12 @@ func is_waypoint(cell: Vector2i) -> bool:
 
 func is_natural_obstacle(cell: Vector2i) -> bool:
 	return natural_obstacles.has(cell)
+
+func difficulty_stars() -> String:
+	match difficulty:
+		1:
+			return "★☆☆"
+		2:
+			return "★★☆"
+		_:
+			return "★★★"
