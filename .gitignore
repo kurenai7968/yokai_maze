@@ -5,6 +5,7 @@
 # Export artifacts
 build/
 dist/
+.vercel/
 *.apk
 *.aab
 *.ipa

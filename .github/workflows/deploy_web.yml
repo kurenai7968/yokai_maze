@@ -20,6 +20,7 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
@@ -44,7 +45,7 @@ jobs:
       - name: Deploy Prebuilt Web Output to Vercel
         run: |
           if [ "${{ inputs.production }}" = "true" ]; then
-            npx --yes vercel@latest deploy build/web --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
+            npx --yes vercel@latest deploy build/web --prod --yes
           else
-            npx --yes vercel@latest deploy build/web --yes --token="${{ secrets.VERCEL_TOKEN }}"
+            npx --yes vercel@latest deploy build/web --yes
           fi
