@@ -51,7 +51,7 @@ jobs:
 
       - name: Deploy Prebuilt Web Output to Vercel
         run: |
-          if [ "${{ inputs.production }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.production }}" = "true" ]; then
             npx --yes vercel@latest deploy build/web --prod --yes
           else
             npx --yes vercel@latest deploy build/web --yes
