@@ -50,6 +50,18 @@ func get_shikigami_portrait(shikigami_id: String) -> Texture2D:
 func get_enemy_sprite(enemy_id: String) -> Texture2D:
 	return _load_optional_texture(get_enemy_sprite_path(enemy_id))
 
+func get_ui_texture(asset_name: String) -> Texture2D:
+	return _load_optional_texture("%s%s.png" % [UI_ASSET_DIR, asset_name])
+
+func get_menu_bg() -> Texture2D:
+	return get_ui_texture("menu_bg")
+
+func get_panel_frame() -> Texture2D:
+	return get_ui_texture("panel_frame")
+
+func get_title_crest() -> Texture2D:
+	return get_ui_texture("title_crest")
+
 func has_custom_shikigami_sprite(shikigami_id: String) -> bool:
 	return get_shikigami_sprite(shikigami_id) != null
 
@@ -71,6 +83,9 @@ func get_pipeline_spec() -> Dictionary:
 		"enemy_sprite_size": Vector2i(96, 96),
 		"washi_bg_path": UI_ASSET_DIR + "washi_bg.png",
 		"washi_bg_size": Vector2i(512, 512),
+		"menu_bg_path": UI_ASSET_DIR + "menu_bg.png",
+		"panel_frame_path": UI_ASSET_DIR + "panel_frame.png",
+		"title_crest_path": UI_ASSET_DIR + "title_crest.png",
 		"palette": {
 			"washi_paper": "#F6F0E4",
 			"washi_edge": "#E8DEC8",

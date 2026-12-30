@@ -32,8 +32,8 @@ static func create_theme() -> Theme:
 	t.set_color("font_color", "OptionButton", COL_INK_DARK)
 	t.set_color("font_hover_color", "OptionButton", COL_INK_DARK)
 
-	# PanelContainer (Washi scroll panel)
-	var panel_sb := make_box(COL_PANEL_BG, COL_INK_BORDER, 2, 6, 8)
+	# PanelContainer (9-slice Sumi-e brush frame when available, fallback to StyleBoxFlat)
+	var panel_sb := make_scroll_panel_style(12.0)
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
 	# Buttons (Ink bordered parchment)
@@ -67,6 +67,24 @@ static func create_theme() -> Theme:
 	t.set_stylebox("separator", "HSeparator", sep_sb)
 
 	return t
+
+static func make_scroll_panel_style(content_pad: float = 12.0, alpha: float = 0.96) -> StyleBox:
+	var frame_tex := ArtRegistry.get_panel_frame() if ArtRegistry != null else null
+	if frame_tex != null:
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = frame_tex
+		sbt.texture_margin_left = 32.0
+		sbt.texture_margin_top = 32.0
+		sbt.texture_margin_right = 32.0
+		sbt.texture_margin_bottom = 32.0
+		sbt.content_margin_left = content_pad
+		sbt.content_margin_right = content_pad
+		sbt.content_margin_top = content_pad * 0.85
+		sbt.content_margin_bottom = content_pad * 0.85
+		sbt.modulate_color = Color(1.0, 1.0, 1.0, alpha)
+		return sbt
+	var fallback := make_box(Color(COL_PANEL_BG.r, COL_PANEL_BG.g, COL_PANEL_BG.b, alpha), COL_INK_BORDER, 2, 6, int(content_pad))
+	return fallback
 
 static func make_box(
 	bg: Color,

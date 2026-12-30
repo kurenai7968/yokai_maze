@@ -22,6 +22,8 @@ var lbl_air_warning_text: Label
 
 # Selected Tower Inspector Card
 var inspector_card: PanelContainer
+var insp_portrait_rect: TextureRect
+var insp_kanji_fallback: Label
 var lbl_insp_title: Label
 var lbl_insp_stats: Label
 var lbl_insp_desc: Label
@@ -86,10 +88,11 @@ func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Top bar
+	# Top bar (compact border so 9-slice corners don't crowd 46px height)
 	var top_bar := PanelContainer.new()
 	top_bar.anchor_right = 1.0
 	top_bar.offset_bottom = 46.0
+	top_bar.add_theme_stylebox_override("panel", SumiTheme.make_box(SumiTheme.COL_PANEL_BG, SumiTheme.COL_INK_BORDER, 2, 4, 6))
 	add_child(top_bar)
 
 	var top_hbox := HBoxContainer.new()
@@ -285,7 +288,25 @@ func _build_inspector_card(parent: VBoxContainer) -> void:
 	inspector_card.add_child(v)
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
 	v.add_child(hdr)
+
+	var portrait_box := PanelContainer.new()
+	portrait_box.custom_minimum_size = Vector2(46, 46)
+	portrait_box.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FAF6EE"), SumiTheme.COL_INK_BORDER, 2, 23, 2))
+	hdr.add_child(portrait_box)
+
+	insp_portrait_rect = TextureRect.new()
+	insp_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	insp_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	insp_portrait_rect.visible = false
+	portrait_box.add_child(insp_portrait_rect)
+
+	insp_kanji_fallback = Label.new()
+	insp_kanji_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	insp_kanji_fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	insp_kanji_fallback.add_theme_font_size_override("font_size", 18)
+	portrait_box.add_child(insp_kanji_fallback)
 
 	lbl_insp_title = Label.new()
 	lbl_insp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -464,6 +485,17 @@ func _refresh_inspector_card() -> void:
 		return
 
 	inspector_card.visible = true
+	var portrait := ArtRegistry.get_shikigami_portrait(t.shikigami_id) if ArtRegistry != null else null
+	if portrait != null:
+		insp_portrait_rect.texture = portrait
+		insp_portrait_rect.visible = true
+		insp_kanji_fallback.visible = false
+	else:
+		insp_portrait_rect.visible = false
+		insp_kanji_fallback.visible = true
+		insp_kanji_fallback.text = sd.kanji_seal
+		insp_kanji_fallback.add_theme_color_override("font_color", sd.ink_color)
+
 	var meta_lv: int = GameDatabase.get_effective_meta_level(t.shikigami_id, controller.meta_profile)
 	var dmg: float = sd.get_damage_for_tier(t.tier, meta_lv)
 	var dps: float = sd.get_dps_for_tier(t.tier, meta_lv)

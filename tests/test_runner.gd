@@ -354,7 +354,13 @@ func _test_audio_art_and_ui_scenes() -> void:
 	for sfx_id in ["tap", "place", "keep", "merge", "synthesize", "reroll", "wave_start", "victory", "defeat"]:
 		_assert_true(SoundManager.is_sound_loaded(sfx_id), "SFX clip '%s' synthesized" % sfx_id)
 
-	_assert_true(ArtRegistry.get_washi_texture() != null, "Procedural Washi paper texture generated")
+	_assert_true(ArtRegistry.get_washi_texture() != null, "Washi paper texture loaded")
+	_assert_true(ArtRegistry.get_menu_bg() != null, "Main menu Sumi-e backdrop loaded")
+	_assert_true(ArtRegistry.get_panel_frame() != null, "9-slice Sumi-e panel frame loaded")
+	_assert_true(ArtRegistry.get_title_crest() != null, "Title Torii crest emblem loaded")
+	for sid in GameDatabase.base_shikigami_ids:
+		_assert_true(ArtRegistry.has_custom_shikigami_sprite(sid), "Base Shikigami sprite loaded: %s" % sid)
+		_assert_true(ArtRegistry.get_shikigami_portrait(sid) != null, "Base Shikigami portrait loaded: %s" % sid)
 	_assert_eq(ArtRegistry.get_shikigami_sprite_path("kitsune"), "res://assets/sprites/shikigami/kitsune.png", "Art pipeline path convention matches")
 	var spec := ArtRegistry.get_pipeline_spec()
 	_assert_true(spec.has("palette"), "Art pipeline spec exposes palette")

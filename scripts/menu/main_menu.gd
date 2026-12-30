@@ -26,12 +26,25 @@ func _ready() -> void:
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	# Washi backdrop
+	# Sumi-e landscape backdrop (falls back to seamless washi texture)
 	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.texture = ArtRegistry.get_washi_texture() if ArtRegistry != null else null
-	bg.stretch_mode = TextureRect.STRETCH_TILE
+	var menu_art := ArtRegistry.get_menu_bg() if ArtRegistry != null else null
+	if menu_art != null:
+		bg.texture = menu_art
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	else:
+		bg.texture = ArtRegistry.get_washi_texture() if ArtRegistry != null else null
+		bg.stretch_mode = TextureRect.STRETCH_TILE
 	add_child(bg)
+
+	# Soft luminous veil so UI panels & text read crisply over the ink landscape
+	var veil := ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.965, 0.941, 0.894, 0.28)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -52,6 +65,15 @@ func _build_ui() -> void:
 	var top_hbox := HBoxContainer.new()
 	top_hbox.add_theme_constant_override("separation", 14)
 	top_panel.add_child(top_hbox)
+
+	var crest_tex := ArtRegistry.get_title_crest() if ArtRegistry != null else null
+	if crest_tex != null:
+		var crest := TextureRect.new()
+		crest.texture = crest_tex
+		crest.custom_minimum_size = Vector2(58, 58)
+		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		top_hbox.add_child(crest)
 
 	var title_col := VBoxContainer.new()
 	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL

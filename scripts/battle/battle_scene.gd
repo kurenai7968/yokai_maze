@@ -11,6 +11,15 @@ func _ready() -> void:
 	GameDatabase.initialize_if_needed()
 	var profile := SaveManager.load_profile()
 
+	# Add handmade washi backdrop beneath BoardView and HUD
+	var bg := TextureRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.texture = ArtRegistry.get_washi_texture() if ArtRegistry != null else null
+	bg.stretch_mode = TextureRect.STRETCH_TILE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	move_child(bg, 0)
+
 	controller.wave_cleared.connect(_on_wave_cleared)
 	controller.run_finished.connect(_on_run_finished)
 	hud.request_new_run.connect(_start_fresh_run)

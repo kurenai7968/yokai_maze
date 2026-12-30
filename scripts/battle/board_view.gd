@@ -439,7 +439,7 @@ func _draw_tower(t: TowerInstance, font: Font) -> void:
 	# Custom PNG sprite if available via ArtRegistry, else upgraded procedural Sumi-e emblem
 	var sprite := ArtRegistry.get_shikigami_sprite(t.shikigami_id) if ArtRegistry != null else null
 	if sprite != null:
-		var sp_sz := r * 1.65
+		var sp_sz := r * 1.90
 		draw_texture_rect(sprite, Rect2(center - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
 	else:
 		_draw_shikigami_motif(t.shikigami_id, center, r, ink_col)

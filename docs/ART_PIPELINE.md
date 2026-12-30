@@ -12,7 +12,10 @@
 | **場上式神／大妖怪棋子** | `res://assets/sprites/shikigami/<id>.png` | `128×128` px | PNG（透明背景，主體留 12% 邊距供品階光環包覆） |
 | **圖鑑／資訊卡立繪** | `res://assets/portraits/<id>.png` | `256×256` px | PNG（透明背景，未提供時自動沿用場上棋子圖） |
 | **穢鬼敵人精靈圖** | `res://assets/sprites/enemies/<enemy_id>.png` | `96×96` px | PNG（透明背景，Boss 建議使用濃墨外框強化存在感） |
-| **宣紙底紋貼圖** | `res://assets/ui/washi_bg.png` | `512×512` px | PNG（可無縫平鋪，未提供時自動使用程式生成和紙纖維紋理） |
+| **宣紙底紋貼圖** | `res://assets/ui/washi_bg.png` | `512×512` px | PNG（已內建，無縫平鋪和紙紋理） |
+| **主選單水墨卷軸背景** | `res://assets/ui/menu_bg.png` | `1280×720` px | PNG（已內建，遠山、翠竹與朱紅鳥居） |
+| **9-Slice 墨筆邊框** | `res://assets/ui/panel_frame.png` | `256×256` px | PNG（已內建，四隅祥雲金紋，`texture_margin=32`） |
+| **標題鳥居勾玉紋章** | `res://assets/ui/title_crest.png` | `256×256` px | PNG（已內建，圓相墨環與鳥居勾玉） |
 | **全域繁中水墨／明體字型** | `res://assets/fonts/NotoSerifTC-Regular.ttf`（或 `sumi_font.ttf`） | — | TTF / OTF（自動掛載至 `SumiTheme`） |
 
 ---
