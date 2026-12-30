@@ -1,0 +1,50 @@
+name: Deploy Web Playtest to Vercel
+
+# Prerequisites before triggering deploy:
+# 1. In Godot Editor: Project -> Export -> Add "Web" preset (single-threaded / GL Compatibility)
+#    and commit `export_presets.cfg`.
+# 2. Add these GitHub Repository Secrets:
+#    - VERCEL_TOKEN      (from https://vercel.com/account/tokens)
+#    - VERCEL_ORG_ID     (from `.vercel/project.json` after `vercel link`)
+#    - VERCEL_PROJECT_ID (from `.vercel/project.json` after `vercel link`)
+
+on:
+  workflow_dispatch:
+    inputs:
+      production:
+        description: "Deploy to Vercel Production (unchecked = Preview URL)"
+        type: boolean
+        default: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.8 (Web Export Templates)
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          include-templates: true
+
+      - name: Run Headless Unit Tests
+        run: godot --headless --path . res://tests/test_scene.tscn
+
+      - name: Export Web Build
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+          cp vercel.json build/web/vercel.json
+
+      - name: Deploy Prebuilt Web Output to Vercel
+        run: |
+          if [ "${{ inputs.production }}" = "true" ]; then
+            npx --yes vercel@latest deploy build/web --prod --yes --token="${{ secrets.VERCEL_TOKEN }}"
+          else
+            npx --yes vercel@latest deploy build/web --yes --token="${{ secrets.VERCEL_TOKEN }}"
+          fi

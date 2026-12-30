@@ -1,0 +1,72 @@
+class_name DrawEngine
+extends RefCounted
+
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+# Optional queue for Debug / deterministic testing: [{"shikigami_id": String, "tier": int}]
+var forced_queue: Array[Dictionary] = []
+
+func _init(p_seed: int = 0) -> void:
+	if p_seed != 0:
+		rng.seed = p_seed
+	else:
+		rng.randomize()
+
+func set_seed(p_seed: int) -> void:
+	rng.seed = p_seed
+
+func enqueue_forced_draw(shikigami_id: String, tier: int) -> void:
+	forced_queue.append({
+		"shikigami_id": shikigami_id,
+		"tier": clampi(tier, Enums.Tier.PAPER, Enums.Tier.DIVINE),
+	})
+
+func clear_forced_queue() -> void:
+	forced_queue.clear()
+
+func get_effective_weights(base_ids: Array[String], profile: MetaProfile) -> Dictionary:
+	var weights: Dictionary = {}
+	var talisman_bonus: float = profile.get_talisman_bonus_multiplier() if profile != null else 0.0
+	for sid in base_ids:
+		var w: float = 100.0
+		if profile != null:
+			var talent_lv: int = profile.get_weight_talent_level(sid)
+			w *= (1.0 + float(talent_lv) * MetaProfile.WEIGHT_TALENT_BONUS_PER_LEVEL)
+			if profile.equipped_talismans.has(sid):
+				w *= (1.0 + talisman_bonus)
+		weights[sid] = w
+	return weights
+
+func roll_one(summon_level: int, base_ids: Array[String], profile: MetaProfile) -> Dictionary:
+	if not forced_queue.is_empty():
+		return forced_queue.pop_front()
+
+	var tier: int = _roll_tier(summon_level)
+	var sid: String = _roll_shikigami_id(base_ids, profile)
+	return {
+		"shikigami_id": sid,
+		"tier": tier,
+	}
+
+func _roll_tier(summon_level: int) -> int:
+	var odds: Array = GameDatabase.get_tier_odds(summon_level)
+	var roll: float = rng.randf()
+	var acc: float = 0.0
+	for i in range(odds.size()):
+		acc += float(odds[i])
+		if roll <= acc:
+			return i
+	return Enums.Tier.PAPER
+
+func _roll_shikigami_id(base_ids: Array[String], profile: MetaProfile) -> String:
+	var weights := get_effective_weights(base_ids, profile)
+	var total: float = 0.0
+	for sid in base_ids:
+		total += float(weights[sid])
+
+	var roll: float = rng.randf() * total
+	var acc: float = 0.0
+	for sid in base_ids:
+		acc += float(weights[sid])
+		if roll <= acc:
+			return sid
+	return base_ids[base_ids.size() - 1]

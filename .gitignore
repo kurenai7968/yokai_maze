@@ -1,0 +1,18 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Export artifacts
+build/
+dist/
+*.apk
+*.aab
+*.ipa
+*.wasm
+*.pck
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
