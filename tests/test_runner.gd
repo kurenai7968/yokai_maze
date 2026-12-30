@@ -358,6 +358,12 @@ func _test_audio_art_and_ui_scenes() -> void:
 	_assert_true(ArtRegistry.get_menu_bg() != null, "Main menu Sumi-e backdrop loaded")
 	_assert_true(ArtRegistry.get_panel_frame() != null, "9-slice Sumi-e panel frame loaded")
 	_assert_true(ArtRegistry.get_title_crest() != null, "Title Torii crest emblem loaded")
+	var cjk_font := ArtRegistry.get_custom_font()
+	_assert_true(cjk_font != null, "Embedded Traditional Chinese NotoSerifTC font loaded")
+	if cjk_font != null:
+		_assert_true(cjk_font.has_char("百".unicode_at(0)), "Font contains Traditional Chinese glyph '百'")
+		_assert_true(cjk_font.has_char("狐".unicode_at(0)), "Font contains Traditional Chinese glyph '狐'")
+		_assert_true(cjk_font.has_char("結".unicode_at(0)), "Font contains Traditional Chinese glyph '結'")
 	for sid in GameDatabase.base_shikigami_ids:
 		_assert_true(ArtRegistry.has_custom_shikigami_sprite(sid), "Base Shikigami sprite loaded: %s" % sid)
 		_assert_true(ArtRegistry.get_shikigami_portrait(sid) != null, "Base Shikigami portrait loaded: %s" % sid)

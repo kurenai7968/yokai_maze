@@ -39,10 +39,10 @@ func _build_ui() -> void:
 		bg.stretch_mode = TextureRect.STRETCH_TILE
 	add_child(bg)
 
-	# Soft luminous veil so UI panels & text read crisply over the ink landscape
+	# Subtle luminous veil so UI panels read cleanly while letting the Sumi-e Torii landscape shine
 	var veil := ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.965, 0.941, 0.894, 0.28)
+	veil.color = Color(0.965, 0.941, 0.894, 0.14)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
 
@@ -105,10 +105,11 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 18)
 	root.add_child(body)
 
-	# Left column: Maps
+	# Left column: Maps (slightly translucent scroll panel so Torii ink landscape peeks behind)
 	var map_panel := PanelContainer.new()
 	map_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_panel.size_flags_stretch_ratio = 2.3
+	map_panel.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(12.0, 0.86))
 	body.add_child(map_panel)
 
 	var map_vbox := VBoxContainer.new()
