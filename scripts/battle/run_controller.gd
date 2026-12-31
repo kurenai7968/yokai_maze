@@ -40,6 +40,7 @@ var spawn_timer: float = 0.0
 
 var next_instance_id: int = 1
 var next_enemy_id: int = 1
+var last_magatama_earned: int = 0
 
 func _play_sfx(sound_id: String, jitter: float = 0.0) -> void:
 	if SoundManager != null:
@@ -70,6 +71,7 @@ func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int
 	spawn_timer = 0.0
 	next_instance_id = 1
 	next_enemy_id = 1
+	last_magatama_earned = 0
 
 	emit_signal("log_message", "新局開始：%s（改命次數：%d）" % [map_data.display_name, rerolls_remaining])
 	emit_signal("state_changed")
@@ -89,6 +91,17 @@ func get_permanent_towers() -> Array[TowerInstance]:
 	for t in towers:
 		if not t.is_candidate:
 			list.append(t)
+	return list
+
+func get_mvp_towers(limit: int = 4) -> Array[TowerInstance]:
+	var list := get_permanent_towers()
+	list.sort_custom(func(a: TowerInstance, b: TowerInstance) -> bool:
+		if a.total_damage_dealt != b.total_damage_dealt:
+			return a.total_damage_dealt > b.total_damage_dealt
+		return a.kills > b.kills
+	)
+	if list.size() > limit:
+		list.resize(limit)
 	return list
 
 func get_tower_at(cell: Vector2i) -> TowerInstance:
@@ -642,6 +655,9 @@ func _handle_wave_cleared() -> void:
 	spirit += active_wave.clear_bonus_spirit
 	emit_signal("log_message", "第 %d 波清場！獲得 %d 靈力" % [cleared_wave, active_wave.clear_bonus_spirit])
 
+	if meta_profile != null and map_data != null:
+		meta_profile.record_map_progress(map_data.id, cleared_wave, cleared_wave >= GameDatabase.STANDARD_MAX_WAVE)
+
 	if not endless_mode and cleared_wave >= GameDatabase.STANDARD_MAX_WAVE:
 		phase = Enums.RunPhase.VICTORY
 		var earned: int = 0
@@ -650,6 +666,7 @@ func _handle_wave_cleared() -> void:
 			victory_reward_claimed = true
 			if meta_profile != null:
 				meta_profile.magatama += earned
+		last_magatama_earned = earned
 		_play_sfx("victory")
 		emit_signal("wave_cleared", cleared_wave)
 		emit_signal("log_message", "【結界圓滿】通關 20 波！獲得 %d 勾玉，可選擇進入無盡模式！" % earned)
@@ -680,16 +697,20 @@ func _handle_defeat() -> void:
 	enemies.clear()
 	pending_spawn_count = 0
 	var earned: int = 0
+	var cleared_count: int = maxi(0, wave_number - 1)
+	if meta_profile != null and map_data != null:
+		meta_profile.record_map_progress(map_data.id, cleared_count, victory_reward_claimed)
 	if not victory_reward_claimed:
-		earned = MetaProfile.calculate_run_reward(maxi(0, wave_number - 1), false)
+		earned = MetaProfile.calculate_run_reward(cleared_count, false)
 		if meta_profile != null:
 			meta_profile.magatama += earned
 	else:
 		# Extra endless bonus
-		var endless_waves: int = maxi(0, wave_number - 1 - GameDatabase.STANDARD_MAX_WAVE)
+		var endless_waves: int = maxi(0, cleared_count - GameDatabase.STANDARD_MAX_WAVE)
 		earned = endless_waves * 12
 		if meta_profile != null:
 			meta_profile.magatama += earned
+	last_magatama_earned = earned
 	_play_sfx("defeat")
 	emit_signal("log_message", "【結界破碎】止步第 %d 波，獲得 %d 勾玉" % [wave_number, earned])
 	emit_signal("run_finished", false, earned)

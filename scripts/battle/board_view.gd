@@ -4,9 +4,13 @@ extends Control
 signal pending_cell_changed(cell: Vector2i, preview_info: Dictionary)
 signal candidate_clicked(instance_id: int)
 signal tower_selected(instance_id: int)
+signal view_changed(zoom_level: float)
 
 const MAX_DAMAGE_POPUPS: int = 36
 const MAX_VFX_EFFECTS: int = 80
+const MIN_ZOOM: float = 1.0
+const MAX_ZOOM: float = 2.0
+const DRAG_THRESHOLD_PX: float = 10.0
 
 var controller: RunController
 var remove_lantern_mode: bool = false
@@ -14,6 +18,15 @@ var pending_cell: Vector2i = Vector2i(-1, -1)
 var pending_preview: Dictionary = {}
 var selected_tower_id: int = -1
 var highlighted_recipe_tower_ids: Array[int] = []
+
+var zoom_level: float = 1.0
+var pan_offset: Vector2 = Vector2.ZERO
+var _is_pointer_down: bool = false
+var _is_dragging: bool = false
+var _press_pos: Vector2 = Vector2.ZERO
+var _last_drag_pos: Vector2 = Vector2.ZERO
+var _active_touches: Dictionary = {}  # touch_index -> Vector2
+var _last_pinch_dist: float = 0.0
 
 # Typed combat VFX: {"kind": String, "from": Vector2, "to": Vector2, "color": Color, "ttl": float, "max_ttl": float}
 var vfx_effects: Array[Dictionary] = []
@@ -26,6 +39,9 @@ var _cell_size: float = 44.0
 var _board_origin: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
 
+func _ready() -> void:
+	clip_contents = true
+
 func bind_controller(p_controller: RunController) -> void:
 	controller = p_controller
 	controller.state_changed.connect(_on_state_changed)
@@ -33,7 +49,45 @@ func bind_controller(p_controller: RunController) -> void:
 	controller.cell_vfx.connect(_on_cell_vfx)
 	clear_pending()
 	select_tower(-1)
+	reset_view()
 	queue_redraw()
+
+func set_zoom(new_zoom: float) -> void:
+	zoom_level = clampf(new_zoom, MIN_ZOOM, MAX_ZOOM)
+	if zoom_level <= 1.001:
+		zoom_level = 1.0
+		pan_offset = Vector2.ZERO
+	else:
+		_clamp_pan()
+	emit_signal("view_changed", zoom_level)
+	queue_redraw()
+
+func zoom_in() -> void:
+	set_zoom(zoom_level + 0.25)
+
+func zoom_out() -> void:
+	set_zoom(zoom_level - 0.25)
+
+func reset_view() -> void:
+	zoom_level = 1.0
+	pan_offset = Vector2.ZERO
+	emit_signal("view_changed", zoom_level)
+	queue_redraw()
+
+func _clamp_pan() -> void:
+	if controller == null or controller.map_data == null:
+		return
+	var g := controller.map_data.grid_size
+	var pad := 16.0
+	var avail_w: float = maxf(64.0, size.x - pad * 2.0)
+	var avail_h: float = maxf(64.0, size.y - pad * 2.0)
+	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
+	var scaled_w := base_cs * zoom_level * float(g.x)
+	var scaled_h := base_cs * zoom_level * float(g.y)
+	var max_x := maxf(0.0, (scaled_w - size.x) * 0.5 + 32.0)
+	var max_y := maxf(0.0, (scaled_h - size.y) * 0.5 + 32.0)
+	pan_offset.x = clampf(pan_offset.x, -max_x, max_x)
+	pan_offset.y = clampf(pan_offset.y, -max_y, max_y)
 
 func clear_pending() -> void:
 	pending_cell = Vector2i(-1, -1)
@@ -169,10 +223,12 @@ func _compute_layout() -> void:
 	var pad := 16.0
 	var avail_w: float = maxf(64.0, size.x - pad * 2.0)
 	var avail_h: float = maxf(64.0, size.y - pad * 2.0)
-	_cell_size = floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
+	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
+	_cell_size = base_cs * zoom_level
 	var total_w := _cell_size * float(g.x)
 	var total_h := _cell_size * float(g.y)
-	_board_origin = Vector2((size.x - total_w) * 0.5, (size.y - total_h) * 0.5)
+	_clamp_pan()
+	_board_origin = Vector2((size.x - total_w) * 0.5, (size.y - total_h) * 0.5) + pan_offset
 
 func _grid_to_center(cell_pos: Vector2) -> Vector2:
 	return _board_origin + (cell_pos + Vector2(0.5, 0.5)) * _cell_size
@@ -184,14 +240,75 @@ func _screen_to_cell(local_pos: Vector2) -> Vector2i:
 func _gui_input(event: InputEvent) -> void:
 	if controller == null or controller.map_data == null:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_compute_layout()
-		var cell := _screen_to_cell(event.position)
-		if not controller.map_data.is_in_bounds(cell):
-			select_tower(-1)
-			clear_pending()
+
+	# Trackpad / mobile pinch gesture
+	if event is InputEventMagnifyGesture:
+		set_zoom(zoom_level * event.factor)
+		accept_event()
+		return
+
+	# Multi-touch pinch-to-zoom for mobile screens
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_active_touches[event.index] = event.position
+			if _active_touches.size() == 2:
+				var pts := _active_touches.values()
+				_last_pinch_dist = Vector2(pts[0]).distance_to(Vector2(pts[1]))
+				_is_dragging = true
+		else:
+			_active_touches.erase(event.index)
+			if _active_touches.size() < 2:
+				_last_pinch_dist = 0.0
+		return
+
+	if event is InputEventScreenDrag:
+		_active_touches[event.index] = event.position
+		if _active_touches.size() == 2:
+			var pts := _active_touches.values()
+			var cur_dist := Vector2(pts[0]).distance_to(Vector2(pts[1]))
+			if _last_pinch_dist > 10.0:
+				set_zoom(zoom_level * (cur_dist / _last_pinch_dist))
+			_last_pinch_dist = cur_dist
+			accept_event()
 			return
-		_handle_cell_tap(cell)
+
+	# Mouse wheel zoom + left-button click/drag pan
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			zoom_in()
+			accept_event()
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			zoom_out()
+			accept_event()
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_is_pointer_down = true
+				_is_dragging = false
+				_press_pos = event.position
+				_last_drag_pos = event.position
+			else:
+				var was_drag := _is_dragging
+				_is_pointer_down = false
+				_is_dragging = false
+				if not was_drag and _active_touches.size() < 2:
+					_compute_layout()
+					var cell := _screen_to_cell(event.position)
+					if not controller.map_data.is_in_bounds(cell):
+						select_tower(-1)
+						clear_pending()
+						return
+					_handle_cell_tap(cell)
+	elif event is InputEventMouseMotion and _is_pointer_down and zoom_level > 1.001 and _active_touches.size() < 2:
+		var delta_move: Vector2 = event.position - _last_drag_pos
+		if not _is_dragging and event.position.distance_to(_press_pos) >= DRAG_THRESHOLD_PX:
+			_is_dragging = true
+		if _is_dragging:
+			pan_offset += delta_move
+			_clamp_pan()
+			_last_drag_pos = event.position
+			queue_redraw()
 
 func _handle_cell_tap(cell: Vector2i) -> void:
 	# Lantern removal mode (blocked automatically during COMBAT)
@@ -498,11 +615,11 @@ func _draw_shikigami_motif(sid: String, center: Vector2, r: float, col: Color) -
 
 func _draw_enemy(e: EnemyInstance) -> void:
 	var pos := _grid_to_center(e.position)
-	var r: float = _cell_size * (0.38 if e.is_boss else (0.25 if e.is_flying else 0.27))
-	var sprite := ArtRegistry.get_enemy_sprite(e.enemy_type_id) if ArtRegistry != null else null
+	var r: float = _cell_size * (0.42 if e.is_boss else (0.30 if e.is_flying else 0.30))
+	var sprite := ArtRegistry.get_enemy_sprite_for(e.enemy_type_id, e.is_boss, e.is_flying) if ArtRegistry != null else null
 
 	if sprite != null:
-		var sp_sz := r * 2.2
+		var sp_sz := r * 2.35
 		draw_texture_rect(sprite, Rect2(pos - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
 	else:
 		var body_color: Color = Color("#2C2A2E") if not e.is_flying else Color("#2A547D")

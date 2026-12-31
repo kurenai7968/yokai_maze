@@ -40,10 +40,10 @@
 - `ryujin`（水墨龍神）
 - `amaterasu_avatar`（天照日輪）
 
-### 敵人 ID
-- `ink_wisp`（墨影靈）
-- `paper_crane_spirit`（玄鶴飛靈／空軍）
-- `ink_boss_5`、`ink_boss_10`、`ink_boss_15`、`ink_boss_20`（各段墨雲大靈王）
+### 敵人 ID（已全數內建 Q 版重水墨精靈圖）
+- `ink_wisp`（墨影靈 — `96×96`）
+- `paper_crane_spirit`（玄鶴飛靈／空軍 — `96×96`）
+- `ink_boss`（墨雲大靈王 — `128×128`，所有 `ink_boss_*` 與無盡 Boss 自動對應）
 
 ---
 

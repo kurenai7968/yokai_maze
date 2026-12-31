@@ -19,6 +19,8 @@ var talisman_power_level: int = 0           # 0: +40%, 1: +60%, 2: +80%, 3: +100
 var reroll_upgrade_level: int = 0           # 0..3 -> 1..4 rerolls per run
 var equipped_talismans: Array[String] = []  # Array of base shikigami_ids
 var sfx_muted: bool = false
+var tutorial_completed: bool = false
+var map_records: Dictionary = {}            # map_id -> {"best_wave": int, "cleared": bool}
 
 static func create_default(default_recipes: Array[String]) -> MetaProfile:
 	var p := MetaProfile.new()
@@ -141,6 +143,34 @@ static func calculate_run_reward(wave_reached: int, cleared: bool) -> int:
 		base += 80
 	return base
 
+func record_map_progress(map_id: String, reached_wave: int, cleared: bool) -> void:
+	if map_id.is_empty():
+		return
+	var prev: Dictionary = get_map_record(map_id)
+	var best_w: int = maxi(int(prev.get("best_wave", 0)), maxi(0, reached_wave))
+	var was_cleared: bool = bool(prev.get("cleared", false)) or cleared
+	map_records[map_id] = {
+		"best_wave": best_w,
+		"cleared": was_cleared,
+	}
+
+func get_map_record(map_id: String) -> Dictionary:
+	if map_records.has(map_id) and typeof(map_records[map_id]) == TYPE_DICTIONARY:
+		var r: Dictionary = map_records[map_id]
+		return {
+			"best_wave": int(r.get("best_wave", 0)),
+			"cleared": bool(r.get("cleared", false)),
+		}
+	return {"best_wave": 0, "cleared": false}
+
+func get_map_stamp(map_id: String) -> String:
+	var r := get_map_record(map_id)
+	if int(r["best_wave"]) >= 25:
+		return "極"
+	if bool(r["cleared"]):
+		return "完"
+	return ""
+
 func to_dict() -> Dictionary:
 	return {
 		"magatama": magatama,
@@ -153,6 +183,8 @@ func to_dict() -> Dictionary:
 		"reroll_upgrade_level": reroll_upgrade_level,
 		"equipped_talismans": equipped_talismans.duplicate(),
 		"sfx_muted": sfx_muted,
+		"tutorial_completed": tutorial_completed,
+		"map_records": map_records.duplicate(true),
 	}
 
 static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProfile:
@@ -179,4 +211,13 @@ static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProf
 		if p.equipped_talismans.size() < p.talisman_slot_count:
 			p.equipped_talismans.append(str(sid))
 	p.sfx_muted = bool(d.get("sfx_muted", false))
+	p.tutorial_completed = bool(d.get("tutorial_completed", false))
+	var raw_rec = d.get("map_records", {})
+	if typeof(raw_rec) == TYPE_DICTIONARY:
+		for mid in raw_rec.keys():
+			if typeof(raw_rec[mid]) == TYPE_DICTIONARY:
+				p.map_records[str(mid)] = {
+					"best_wave": int(raw_rec[mid].get("best_wave", 0)),
+					"cleared": bool(raw_rec[mid].get("cleared", false)),
+				}
 	return p

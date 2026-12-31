@@ -292,6 +292,12 @@ func _test_meta_and_snapshot_persistence() -> void:
 	var prof := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
 	prof.magatama = 400
 	prof.sfx_muted = true
+	prof.tutorial_completed = true
+	prof.record_map_progress("shrine_courtyard", 20, true)
+	prof.record_map_progress("misty_bridge", 26, true)
+	_assert_eq(prof.get_map_stamp("shrine_courtyard"), "完", "Cleared W20 map receives '完' stamp")
+	_assert_eq(prof.get_map_stamp("misty_bridge"), "極", "Endless W25+ map receives '極' stamp")
+	_assert_eq(prof.get_map_stamp("bamboo_scroll"), "", "Unplayed map has empty stamp")
 	_assert_true(prof.upgrade_tower("kitsune"), "Upgrade tower succeeds")
 	_assert_true(prof.upgrade_weight_talent("kitsune"), "Upgrade weight talent succeeds")
 	var spent := prof.weight_talent_spent
@@ -310,6 +316,10 @@ func _test_meta_and_snapshot_persistence() -> void:
 	_assert_eq(loaded.get_max_rerolls(), 2, "Loaded reroll upgrade matches")
 	_assert_true(loaded.is_recipe_unlocked("recipe_raijin"), "Loaded unlocked recipe matches")
 	_assert_true(loaded.sfx_muted, "Loaded sfx_muted preference persists")
+	_assert_true(loaded.tutorial_completed, "Loaded tutorial_completed preference persists")
+	_assert_eq(loaded.get_map_stamp("shrine_courtyard"), "完", "Persisted '完' map stamp matches")
+	_assert_eq(loaded.get_map_stamp("misty_bridge"), "極", "Persisted '極' map stamp matches")
+	_assert_eq(int(loaded.get_map_record("misty_bridge")["best_wave"]), 26, "Persisted best wave record matches")
 
 	var rc := RunController.new()
 	rc.start_new_run(GameDatabase.get_map("misty_bridge"), loaded, 555)
@@ -364,9 +374,13 @@ func _test_audio_art_and_ui_scenes() -> void:
 		_assert_true(cjk_font.has_char("百".unicode_at(0)), "Font contains Traditional Chinese glyph '百'")
 		_assert_true(cjk_font.has_char("狐".unicode_at(0)), "Font contains Traditional Chinese glyph '狐'")
 		_assert_true(cjk_font.has_char("結".unicode_at(0)), "Font contains Traditional Chinese glyph '結'")
-	for sid in GameDatabase.base_shikigami_ids:
-		_assert_true(ArtRegistry.has_custom_shikigami_sprite(sid), "Base Shikigami sprite loaded: %s" % sid)
-		_assert_true(ArtRegistry.get_shikigami_portrait(sid) != null, "Base Shikigami portrait loaded: %s" % sid)
+	for sid in GameDatabase.shikigami_by_id.keys():
+		_assert_true(ArtRegistry.has_custom_shikigami_sprite(sid), "Shikigami/Great Yokai sprite loaded: %s" % sid)
+		_assert_true(ArtRegistry.get_shikigami_portrait(sid) != null, "Shikigami/Great Yokai portrait loaded: %s" % sid)
+	_assert_true(ArtRegistry.get_enemy_sprite_for("ink_wisp", false, false) != null, "Ground enemy sprite ink_wisp loaded")
+	_assert_true(ArtRegistry.get_enemy_sprite_for("paper_crane_spirit", false, true) != null, "Flying enemy sprite paper_crane_spirit loaded")
+	_assert_true(ArtRegistry.get_enemy_sprite_for("ink_boss_20", true, false) != null, "Boss enemy sprite resolves to ink_boss")
+	_assert_true(ArtRegistry.get_enemy_sprite_for("endless_25", true, false) != null, "Endless boss resolves to ink_boss")
 	_assert_eq(ArtRegistry.get_shikigami_sprite_path("kitsune"), "res://assets/sprites/shikigami/kitsune.png", "Art pipeline path convention matches")
 	var spec := ArtRegistry.get_pipeline_spec()
 	_assert_true(spec.has("palette"), "Art pipeline spec exposes palette")
@@ -394,7 +408,22 @@ func _test_audio_art_and_ui_scenes() -> void:
 	var battle_inst: Node = battle_packed.instantiate()
 	add_child(battle_inst)
 	_assert_true(battle_inst != null, "BattleScene instantiates cleanly")
+	var bv := battle_inst.get_node("BoardView") as BoardView
+	bv.zoom_in()
+	_assert_true(bv.zoom_level > 1.0, "BoardView zoom_in increases zoom_level")
+	bv.reset_view()
+	_assert_eq(bv.zoom_level, 1.0, "BoardView reset_view restores 1.0x zoom")
 	battle_inst.queue_free()
+
+	var mvp_rc := RunController.new()
+	mvp_rc.start_new_run(GameDatabase.get_map("shrine_courtyard"), MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids()), 12)
+	var mt1 := TowerInstance.create(1, "kitsune", Enums.Tier.PAPER, Vector2i(2, 2), false)
+	mt1.total_damage_dealt = 120.0
+	var mt2 := TowerInstance.create(2, "kyubi", Enums.Tier.DIVINE, Vector2i(3, 2), false)
+	mt2.total_damage_dealt = 980.0
+	mvp_rc.towers = [mt1, mt2]
+	var mvps := mvp_rc.get_mvp_towers(4)
+	_assert_eq(mvps[0].instance_id, 2, "get_mvp_towers ranks highest damage tower first")
 
 	SaveManager.clear_run_snapshot()
 	if FileAccess.file_exists(SaveManager.profile_path):

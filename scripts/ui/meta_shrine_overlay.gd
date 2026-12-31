@@ -55,7 +55,7 @@ func _build_ui() -> void:
 	hdr.add_child(title)
 
 	var btn_close := Button.new()
-	btn_close.text = "關閉 ✕"
+	btn_close.text = "關閉 ×"
 	btn_close.pressed.connect(close_overlay)
 	hdr.add_child(btn_close)
 

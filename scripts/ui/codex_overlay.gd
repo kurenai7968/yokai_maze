@@ -67,7 +67,7 @@ func _build_ui() -> void:
 	header.add_child(_lbl_magatama)
 
 	var btn_close := Button.new()
-	btn_close.text = "關閉 ✕"
+	btn_close.text = "關閉 ×"
 	btn_close.pressed.connect(close_overlay)
 	header.add_child(btn_close)
 

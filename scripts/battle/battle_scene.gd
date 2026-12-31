@@ -45,7 +45,8 @@ func _start_fresh_run() -> void:
 	controller.start_new_run(target_map, SaveManager.current_profile)
 
 func _on_wave_cleared(_wave_number: int) -> void:
-	# Auto-save mid-run snapshot after every wave clear
+	# Persist updated map records and auto-save mid-run snapshot after every wave clear
+	SaveManager.save_profile()
 	if controller.phase != Enums.RunPhase.VICTORY and controller.phase != Enums.RunPhase.DEFEAT:
 		SaveManager.save_run_snapshot(controller.to_snapshot())
 

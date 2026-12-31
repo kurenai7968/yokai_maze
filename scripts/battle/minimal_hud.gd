@@ -19,6 +19,9 @@ var btn_speed: Button
 var btn_debug: Button
 var lbl_air_warning: PanelContainer
 var lbl_air_warning_text: Label
+var tutorial_banner: PanelContainer
+var lbl_tutorial_text: Label
+var lbl_zoom_pct: Label
 
 # Selected Tower Inspector Card
 var inspector_card: PanelContainer
@@ -43,6 +46,7 @@ var box_candidates: VBoxContainer
 var box_merges: VBoxContainer
 var box_recipes: VBoxContainer
 var btn_clear_hl: Button
+var btn_toggle_log: Button
 var lbl_log: RichTextLabel
 var btn_endless: Button
 var btn_restart: Button
@@ -53,6 +57,7 @@ var debug_opt_shikigami: OptionButton
 var debug_opt_tier: OptionButton
 var meta_overlay: MetaShrineOverlay
 var codex_overlay: CodexOverlay
+var result_overlay: ResultOverlay
 
 var _active_highlight_recipe_id: String = ""
 var _combat_ui_tick: float = 0.0
@@ -79,9 +84,12 @@ func bind(p_controller: RunController, p_board_view: BoardView) -> void:
 	board_view = p_board_view
 	controller.state_changed.connect(refresh_ui)
 	controller.log_message.connect(_append_log)
+	controller.run_finished.connect(_on_run_finished)
+	controller.wave_cleared.connect(_on_wave_cleared_tutorial)
 	board_view.pending_cell_changed.connect(_on_pending_cell_changed)
 	board_view.candidate_clicked.connect(_on_board_candidate_clicked)
 	board_view.tower_selected.connect(_on_tower_selected)
+	board_view.view_changed.connect(_on_board_view_changed)
 	refresh_ui()
 
 func _build_ui() -> void:
@@ -138,9 +146,29 @@ func _build_ui() -> void:
 	)
 	top_hbox.add_child(btn_debug)
 
+	# 3-step onboarding tutorial banner (first run only, dismissible)
+	tutorial_banner = PanelContainer.new()
+	tutorial_banner.position = Vector2(14, 52)
+	tutorial_banner.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FDF6E3"), SumiTheme.COL_GOLD, 2, 6, 8))
+	tutorial_banner.visible = false
+	add_child(tutorial_banner)
+
+	var tut_row := HBoxContainer.new()
+	tut_row.add_theme_constant_override("separation", 10)
+	tutorial_banner.add_child(tut_row)
+
+	lbl_tutorial_text = Label.new()
+	lbl_tutorial_text.add_theme_color_override("font_color", SumiTheme.COL_INK_DARK)
+	tut_row.add_child(lbl_tutorial_text)
+
+	var btn_dismiss_tut := Button.new()
+	btn_dismiss_tut.text = "知道了 ×"
+	btn_dismiss_tut.pressed.connect(_dismiss_tutorial)
+	tut_row.add_child(btn_dismiss_tut)
+
 	# Air-wave warning banner (top-left under top bar)
 	lbl_air_warning = PanelContainer.new()
-	lbl_air_warning.position = Vector2(14, 52)
+	lbl_air_warning.position = Vector2(14, 98)
 	lbl_air_warning.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#E3EEF7"), SumiTheme.COL_INDIGO, 2, 5, 6))
 	lbl_air_warning.visible = false
 	add_child(lbl_air_warning)
@@ -148,6 +176,53 @@ func _build_ui() -> void:
 	lbl_air_warning_text = Label.new()
 	lbl_air_warning_text.add_theme_color_override("font_color", SumiTheme.COL_INDIGO)
 	lbl_air_warning.add_child(lbl_air_warning_text)
+
+	# Board zoom controls (bottom-left for mobile convenience)
+	var zoom_bar := PanelContainer.new()
+	zoom_bar.anchor_top = 1.0
+	zoom_bar.anchor_bottom = 1.0
+	zoom_bar.offset_left = 14.0
+	zoom_bar.offset_top = -52.0
+	zoom_bar.offset_right = 232.0
+	zoom_bar.offset_bottom = -10.0
+	zoom_bar.add_theme_stylebox_override("panel", SumiTheme.make_box(Color(0.976, 0.957, 0.918, 0.92), SumiTheme.COL_INK_BORDER, 2, 6, 4))
+	add_child(zoom_bar)
+
+	var z_row := HBoxContainer.new()
+	z_row.add_theme_constant_override("separation", 6)
+	zoom_bar.add_child(z_row)
+
+	var b_zout := Button.new()
+	b_zout.text = "－"
+	b_zout.custom_minimum_size = Vector2(36, 30)
+	b_zout.pressed.connect(func():
+		if board_view != null:
+			board_view.zoom_out()
+	)
+	z_row.add_child(b_zout)
+
+	lbl_zoom_pct = Label.new()
+	lbl_zoom_pct.text = "100%"
+	lbl_zoom_pct.custom_minimum_size = Vector2(46, 0)
+	lbl_zoom_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	z_row.add_child(lbl_zoom_pct)
+
+	var b_zin := Button.new()
+	b_zin.text = "＋"
+	b_zin.custom_minimum_size = Vector2(36, 30)
+	b_zin.pressed.connect(func():
+		if board_view != null:
+			board_view.zoom_in()
+	)
+	z_row.add_child(b_zin)
+
+	var b_zrst := Button.new()
+	b_zrst.text = "置中"
+	b_zrst.pressed.connect(func():
+		if board_view != null:
+			board_view.reset_view()
+	)
+	z_row.add_child(b_zrst)
 
 	# Right sidebar (width 340px)
 	var sidebar := PanelContainer.new()
@@ -176,6 +251,7 @@ func _build_ui() -> void:
 
 	btn_confirm_place = Button.new()
 	btn_confirm_place.text = "確認落子"
+	btn_confirm_place.custom_minimum_size = Vector2(0, 44)
 	btn_confirm_place.visible = false
 	SumiTheme.style_accent_button(btn_confirm_place, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	btn_confirm_place.pressed.connect(func():
@@ -245,6 +321,7 @@ func _build_ui() -> void:
 
 	btn_endless = Button.new()
 	btn_endless.text = "進入無盡模式 (Wave 21+)"
+	btn_endless.custom_minimum_size = Vector2(0, 42)
 	btn_endless.visible = false
 	SumiTheme.style_accent_button(btn_endless, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
 	btn_endless.pressed.connect(func(): emit_signal("request_continue_endless"))
@@ -252,15 +329,34 @@ func _build_ui() -> void:
 
 	btn_restart = Button.new()
 	btn_restart.text = "重新開局"
+	btn_restart.custom_minimum_size = Vector2(0, 38)
 	btn_restart.pressed.connect(func(): emit_signal("request_new_run"))
 	vbox.add_child(btn_restart)
+
+	# Collapsible combat log (collapsed by default on mobile to keep touch controls prominent)
+	btn_toggle_log = Button.new()
+	btn_toggle_log.text = "戰鬥紀錄 ▶"
+	btn_toggle_log.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn_toggle_log.pressed.connect(func():
+		lbl_log.visible = not lbl_log.visible
+		btn_toggle_log.text = "戰鬥紀錄 ▼" if lbl_log.visible else "戰鬥紀錄 ▶"
+	)
+	vbox.add_child(btn_toggle_log)
 
 	lbl_log = RichTextLabel.new()
 	lbl_log.custom_minimum_size = Vector2(0, 125)
 	lbl_log.scroll_following = true
+	lbl_log.visible = false
 	vbox.add_child(lbl_log)
 
 	_build_debug_panel()
+
+	result_overlay = ResultOverlay.new()
+	result_overlay.request_continue_endless.connect(func(): emit_signal("request_continue_endless"))
+	result_overlay.request_open_shrine.connect(_open_meta_shrine)
+	result_overlay.request_restart.connect(func(): emit_signal("request_new_run"))
+	result_overlay.request_return_menu.connect(func(): emit_signal("request_return_menu"))
+	add_child(result_overlay)
 
 	meta_overlay = MetaShrineOverlay.new()
 	meta_overlay.meta_profile_changed.connect(func():
@@ -315,7 +411,7 @@ func _build_inspector_card(parent: VBoxContainer) -> void:
 	hdr.add_child(lbl_insp_title)
 
 	var b_x := Button.new()
-	b_x.text = "✕"
+	b_x.text = "×"
 	b_x.pressed.connect(func():
 		if board_view != null:
 			board_view.select_tower(-1)
@@ -533,6 +629,25 @@ func _on_board_candidate_clicked(instance_id: int) -> void:
 	if controller != null and controller.phase == Enums.RunPhase.PICK:
 		controller.keep_candidate(instance_id)
 
+func _on_board_view_changed(zoom_val: float) -> void:
+	if lbl_zoom_pct != null:
+		lbl_zoom_pct.text = "%d%%" % int(roundf(zoom_val * 100.0))
+
+func _on_run_finished(victory: bool, magatama_earned: int) -> void:
+	if result_overlay != null:
+		result_overlay.show_result(controller, victory, magatama_earned)
+
+func _on_wave_cleared_tutorial(cleared_wave: int) -> void:
+	if cleared_wave >= 1 and controller != null and controller.meta_profile != null and not controller.meta_profile.tutorial_completed:
+		_dismiss_tutorial()
+
+func _dismiss_tutorial() -> void:
+	if controller != null and controller.meta_profile != null:
+		controller.meta_profile.tutorial_completed = true
+		emit_signal("meta_profile_changed")
+	if tutorial_banner != null:
+		tutorial_banner.visible = false
+
 func _append_log(msg: String) -> void:
 	if lbl_log != null:
 		lbl_log.append_text(msg + "\n")
@@ -566,9 +681,27 @@ func refresh_ui() -> void:
 
 	_refresh_inspector_card()
 
+	# 3-step onboarding tutorial banner on Wave 1 for first-time players
+	var show_tut := (
+		controller.meta_profile != null
+		and not controller.meta_profile.tutorial_completed
+		and controller.wave_number == 1
+		and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK or controller.phase == Enums.RunPhase.COMBAT)
+	)
+	tutorial_banner.visible = show_tut
+	if show_tut:
+		match controller.phase:
+			Enums.RunPhase.BUILD:
+				lbl_tutorial_text.text = "【新手引導 1/3】點擊空格預覽步數，再點一次落子（放滿 4 隻）"
+			Enums.RunPhase.PICK:
+				lbl_tutorial_text.text = "【新手引導 2/3】選留 1 隻式神（2 同可直合升階），其餘 3 隻化為石燈繞迷宮！"
+			Enums.RunPhase.COMBAT:
+				lbl_tutorial_text.text = "【新手引導 3/3】戰鬥中可點擊式神切換索敵、升召喚陣或臨場結印大妖怪！"
+
 	# Air-wave forecast banner during BUILD / PICK
 	var upcoming := controller.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
+		lbl_air_warning.position = Vector2(14, 102 if show_tut else 52)
 		lbl_air_warning_text.text = "【空軍預警】第 %d 波「%s」將無視石燈直線飛越鳥居！" % [upcoming.wave_number, upcoming.enemy_name]
 		lbl_air_warning.visible = true
 	else:
@@ -612,6 +745,7 @@ func refresh_ui() -> void:
 				var sd: ShikigamiData = GameDatabase.shikigami_by_id[cand.shikigami_id]
 				var b := Button.new()
 				b.text = "保留 %s（%s）@ %s" % [sd.display_name, Enums.tier_name(cand.tier), str(cand.cell)]
+				b.custom_minimum_size = Vector2(0, 40)
 				b.pressed.connect(func(): controller.keep_candidate(cand.instance_id))
 				box_candidates.add_child(b)
 
@@ -621,6 +755,7 @@ func refresh_ui() -> void:
 				var b := Button.new()
 				var step_txt := "4同跳2階" if int(m["upgrade_steps"]) == 2 else "2同升1階"
 				b.text = "【%s】合為 %s（%s）" % [step_txt, sd.display_name, Enums.tier_name(int(m["to_tier"]))]
+				b.custom_minimum_size = Vector2(0, 42)
 				SumiTheme.style_accent_button(b, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
 				var target_id: int = int(m["matching_ids"][0])
 				var steps: int = int(m["upgrade_steps"])
@@ -645,6 +780,7 @@ func refresh_ui() -> void:
 
 		var b := Button.new()
 		b.text = "★ 立即結印：%s" % r.display_name
+		b.custom_minimum_size = Vector2(0, 42)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		SumiTheme.style_accent_button(b, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 		b.pressed.connect(func(): controller.synthesize_recipe(r.id))

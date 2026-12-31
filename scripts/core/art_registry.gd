@@ -48,7 +48,22 @@ func get_shikigami_portrait(shikigami_id: String) -> Texture2D:
 	return get_shikigami_sprite(shikigami_id)
 
 func get_enemy_sprite(enemy_id: String) -> Texture2D:
-	return _load_optional_texture(get_enemy_sprite_path(enemy_id))
+	var exact := _load_optional_texture(get_enemy_sprite_path(enemy_id))
+	if exact != null:
+		return exact
+	if enemy_id.begins_with("ink_boss"):
+		return _load_optional_texture(get_enemy_sprite_path("ink_boss"))
+	return null
+
+func get_enemy_sprite_for(enemy_type_id: String, is_boss: bool, is_flying: bool) -> Texture2D:
+	var direct := get_enemy_sprite(enemy_type_id)
+	if direct != null:
+		return direct
+	if is_boss:
+		return _load_optional_texture(get_enemy_sprite_path("ink_boss"))
+	if is_flying:
+		return _load_optional_texture(get_enemy_sprite_path("paper_crane_spirit"))
+	return _load_optional_texture(get_enemy_sprite_path("ink_wisp"))
 
 func get_ui_texture(asset_name: String) -> Texture2D:
 	return _load_optional_texture("%s%s.png" % [UI_ASSET_DIR, asset_name])
