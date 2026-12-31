@@ -42,6 +42,7 @@ func load_profile() -> MetaProfile:
 func _sync_sound_pref() -> void:
 	if current_profile != null and SoundManager != null:
 		SoundManager.set_muted(current_profile.sfx_muted)
+		SoundManager.set_bgm_muted(current_profile.bgm_muted)
 
 func save_profile(profile: MetaProfile = null) -> bool:
 	if profile != null:

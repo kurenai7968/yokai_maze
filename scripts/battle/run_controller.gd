@@ -6,6 +6,8 @@ signal log_message(msg: String)
 signal attack_vfx(from_cell: Vector2, to_pos: Vector2, color: Color)
 signal combat_vfx(effect_kind: String, from_pos: Vector2, to_pos: Vector2, color: Color, damage: float)
 signal cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: String)
+signal tower_attacked(tower_id: int)
+signal boss_incoming(wave_number: int, boss_name: String)
 signal emergency_blocks_broken(cells: Array[Vector2i])
 signal wave_cleared(wave_number: int)
 signal run_finished(victory: bool, magatama_earned: int)
@@ -73,6 +75,8 @@ func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int
 	next_enemy_id = 1
 	last_magatama_earned = 0
 
+	if SoundManager != null:
+		SoundManager.set_combat_intensity(false)
 	emit_signal("log_message", "新局開始：%s（改命次數：%d）" % [map_data.display_name, rerolls_remaining])
 	emit_signal("state_changed")
 
@@ -466,7 +470,13 @@ func _start_combat_wave() -> void:
 	pending_spawn_count = active_wave.count
 	spawn_timer = 0.0
 	enemies.clear()
-	_play_sfx("wave_start")
+	if SoundManager != null:
+		SoundManager.set_combat_intensity(true)
+	if active_wave.is_boss:
+		_play_sfx("boss_incoming")
+		emit_signal("boss_incoming", wave_number, active_wave.enemy_name)
+	else:
+		_play_sfx("wave_start")
 	emit_signal("log_message", "第 %d 波「%s」開始！" % [wave_number, active_wave.enemy_name])
 	emit_signal("state_changed")
 
@@ -625,6 +635,7 @@ func _tower_try_attack(tower: TowerInstance) -> bool:
 		_:
 			primary_dealt = _deal_and_record(tower, best_target, dmg)
 
+	emit_signal("tower_attacked", tower.instance_id)
 	emit_signal("attack_vfx", origin, best_target.position, s_data.ink_color)
 	emit_signal("combat_vfx", s_data.special_effect_id, origin, best_target.position, s_data.ink_color, primary_dealt)
 	return true
@@ -655,6 +666,8 @@ func _handle_wave_cleared() -> void:
 	spirit += active_wave.clear_bonus_spirit
 	emit_signal("log_message", "第 %d 波清場！獲得 %d 靈力" % [cleared_wave, active_wave.clear_bonus_spirit])
 
+	if SoundManager != null:
+		SoundManager.set_combat_intensity(false)
 	if meta_profile != null and map_data != null:
 		meta_profile.record_map_progress(map_data.id, cleared_wave, cleared_wave >= GameDatabase.STANDARD_MAX_WAVE)
 
@@ -694,10 +707,14 @@ func continue_endless() -> bool:
 
 func _handle_defeat() -> void:
 	phase = Enums.RunPhase.DEFEAT
+	if SoundManager != null:
+		SoundManager.set_combat_intensity(false)
 	enemies.clear()
 	pending_spawn_count = 0
 	var earned: int = 0
 	var cleared_count: int = maxi(0, wave_number - 1)
+	if SoundManager != null:
+		SoundManager.set_combat_intensity(false)
 	if meta_profile != null and map_data != null:
 		meta_profile.record_map_progress(map_data.id, cleared_count, victory_reward_claimed)
 	if not victory_reward_claimed:

@@ -34,6 +34,16 @@ var vfx_effects: Array[Dictionary] = []
 var cell_bursts: Array[Dictionary] = []
 # Floating damage numbers: {"pos": Vector2, "text": String, "color": Color, "ttl": float, "max_ttl": float}
 var damage_popups: Array[Dictionary] = []
+# Combat Juice: tower attack squash-and-stretch pulses, screen shake, and grand seal/Boss banner
+var _tower_attack_pulses: Dictionary = {}  # instance_id -> remaining seconds
+var _shake_timer: float = 0.0
+var _shake_max: float = 0.25
+var _shake_intensity: float = 0.0
+var _banner_text: String = ""
+var _banner_sub: String = ""
+var _banner_color: Color = Color("#C43B2B")
+var _banner_ttl: float = 0.0
+var _banner_max_ttl: float = 2.0
 
 var _cell_size: float = 44.0
 var _board_origin: Vector2 = Vector2.ZERO
@@ -47,6 +57,8 @@ func bind_controller(p_controller: RunController) -> void:
 	controller.state_changed.connect(_on_state_changed)
 	controller.combat_vfx.connect(_on_combat_vfx)
 	controller.cell_vfx.connect(_on_cell_vfx)
+	controller.tower_attacked.connect(_on_tower_attacked)
+	controller.boss_incoming.connect(_on_boss_incoming)
 	clear_pending()
 	select_tower(-1)
 	reset_view()
@@ -171,6 +183,32 @@ func _on_cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: Stri
 		"ttl": dur,
 		"max_ttl": dur,
 	})
+	if effect_kind == "synthesize":
+		_trigger_shake(5.5, 0.28)
+		_show_center_banner("【結印・%s】" % label, "大妖怪降臨結界！", Color("#C43B2B"), 1.85)
+	elif effect_kind == "merge":
+		_trigger_shake(3.2, 0.20)
+		_show_center_banner("【同回合直合・%s】" % label, "式神靈力昇華！", Color("#C6932B"), 1.35)
+
+func _on_tower_attacked(tower_id: int) -> void:
+	_tower_attack_pulses[tower_id] = 0.22
+
+func _on_boss_incoming(wave_number: int, boss_name: String) -> void:
+	_trigger_shake(4.5, 0.34)
+	_show_center_banner("【%s・降臨】" % boss_name, "第 %d 波首領襲來！" % wave_number, Color("#8E1F15"), 2.35)
+
+func _trigger_shake(intensity: float, duration: float) -> void:
+	_shake_intensity = maxf(_shake_intensity, intensity)
+	_shake_timer = maxf(_shake_timer, duration)
+	_shake_max = maxf(0.01, _shake_timer)
+
+func _show_center_banner(main_txt: String, sub_txt: String, col: Color, duration: float) -> void:
+	_banner_text = main_txt
+	_banner_sub = sub_txt
+	_banner_color = col
+	_banner_ttl = duration
+	_banner_max_ttl = duration
+	queue_redraw()
 
 func _process(delta: float) -> void:
 	if controller == null:
@@ -213,6 +251,26 @@ func _process(delta: float) -> void:
 		damage_popups = alive_p
 		needs_redraw = true
 
+	if not _tower_attack_pulses.is_empty():
+		var done_ids: Array = []
+		for tid in _tower_attack_pulses.keys():
+			var rem: float = float(_tower_attack_pulses[tid]) - delta
+			if rem <= 0.0:
+				done_ids.append(tid)
+			else:
+				_tower_attack_pulses[tid] = rem
+		for tid in done_ids:
+			_tower_attack_pulses.erase(tid)
+		needs_redraw = true
+
+	if _shake_timer > 0.0:
+		_shake_timer = maxf(0.0, _shake_timer - delta)
+		needs_redraw = true
+
+	if _banner_ttl > 0.0:
+		_banner_ttl = maxf(0.0, _banner_ttl - delta)
+		needs_redraw = true
+
 	if needs_redraw:
 		queue_redraw()
 
@@ -228,7 +286,11 @@ func _compute_layout() -> void:
 	var total_w := _cell_size * float(g.x)
 	var total_h := _cell_size * float(g.y)
 	_clamp_pan()
-	_board_origin = Vector2((size.x - total_w) * 0.5, (size.y - total_h) * 0.5) + pan_offset
+	var shake_off := Vector2.ZERO
+	if _shake_timer > 0.0:
+		var strength: float = _shake_intensity * (_shake_timer / maxf(0.01, _shake_max))
+		shake_off = Vector2(sin(_anim_time * 68.0), cos(_anim_time * 54.0)) * strength
+	_board_origin = Vector2((size.x - total_w) * 0.5, (size.y - total_h) * 0.5) + pan_offset + shake_off
 
 func _grid_to_center(cell_pos: Vector2) -> Vector2:
 	return _board_origin + (cell_pos + Vector2(0.5, 0.5)) * _cell_size
@@ -410,12 +472,12 @@ func _draw() -> void:
 			draw_line(Vector2(p_rect.end.x - 6, p_rect.position.y + 6), Vector2(p_rect.position.x + 6, p_rect.end.y - 6), Color("#B02020"), 3.0)
 
 	# 7. Waypoints (Spawn, Torii Checkpoints, Shrine Goal)
-	_draw_waypoint(controller.map_data.spawn_cell, "入", Color("#2A547D"), font)
+	_draw_waypoint(controller.map_data.spawn_cell, "入", Color("#2A547D"), font, "")
 	var cp_labels: Array[String] = ["一", "二", "三", "四", "五"]
 	for i in range(controller.map_data.checkpoints.size()):
 		var lbl: String = cp_labels[i] if i < cp_labels.size() else str(i + 1)
-		_draw_waypoint(controller.map_data.checkpoints[i], lbl, Color("#C43B2B"), font)
-	_draw_waypoint(controller.map_data.goal_cell, "社", Color("#B58900"), font)
+		_draw_waypoint(controller.map_data.checkpoints[i], lbl, Color("#C43B2B"), font, "torii")
+	_draw_waypoint(controller.map_data.goal_cell, "社", Color("#B58900"), font, "shrine")
 
 	# 8. Shikigami Towers & Candidates
 	for t in controller.towers:
@@ -443,11 +505,19 @@ func _draw() -> void:
 		col.a = alpha
 		draw_string(font, pos + Vector2(-18.0, 0.0), str(p["text"]), HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, col)
 
+	# 13. Grand Sumi-e Banner (Boss Incoming / Great Yokai Synthesis / Merge Stamp)
+	if _banner_ttl > 0.0 and not _banner_text.is_empty():
+		_draw_center_banner(font)
+
 func _get_ui_font() -> Font:
 	var cf := ArtRegistry.get_custom_font() if ArtRegistry != null else null
 	return cf if cf != null else ThemeDB.fallback_font
 
 func _draw_natural_obstacle(rect: Rect2) -> void:
+	var boulder_tex := ArtRegistry.get_tile_sprite("boulder") if ArtRegistry != null else null
+	if boulder_tex != null:
+		draw_texture_rect(boulder_tex, rect.grow(-1.0), false)
+		return
 	var center := rect.get_center()
 	var r := _cell_size * 0.42
 	# Soft sumi-ink mountain boulder silhouette
@@ -463,13 +533,15 @@ func _draw_natural_obstacle(rect: Rect2) -> void:
 	draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#4E4941"), 1.6, true)
 
 func _draw_stone_lantern(rect: Rect2) -> void:
-	var center := rect.get_center()
-	var w := _cell_size * 0.32
-	# Traditional Toro stone lantern silhouette
-	draw_rect(rect.grow(-4.0), Color("#423F3B"), true)
-	draw_rect(rect.grow(-7.5), Color("#635E56"), false, 1.4)
-	# Warm faint inner candle glow
-	draw_circle(center, w * 0.38, Color(0.95, 0.84, 0.58, 0.65))
+	var lantern_tex := ArtRegistry.get_tile_sprite("stone_lantern") if ArtRegistry != null else null
+	if lantern_tex != null:
+		draw_texture_rect(lantern_tex, rect.grow(-1.0), false)
+	else:
+		var center := rect.get_center()
+		var w := _cell_size * 0.32
+		draw_rect(rect.grow(-4.0), Color("#423F3B"), true)
+		draw_rect(rect.grow(-7.5), Color("#635E56"), false, 1.4)
+		draw_circle(center, w * 0.38, Color(0.95, 0.84, 0.58, 0.65))
 	if remove_lantern_mode and controller.phase != Enums.RunPhase.COMBAT:
 		draw_rect(rect.grow(-2.0), Color("#C43B2B"), false, 2.6)
 
@@ -524,12 +596,44 @@ func _draw_dashed_grid_polyline(pts: PackedVector2Array, color: Color, width: fl
 			draw_line(p1, p2, color, width)
 			d += dash_len + gap_len
 
-func _draw_waypoint(cell: Vector2i, label: String, color: Color, font: Font) -> void:
+func _draw_waypoint(cell: Vector2i, label: String, color: Color, font: Font, tile_id: String = "") -> void:
 	var center := _grid_to_center(Vector2(cell))
+	var tile_tex := ArtRegistry.get_tile_sprite(tile_id) if (not tile_id.is_empty() and ArtRegistry != null) else null
+	if tile_tex != null:
+		var sp_sz := _cell_size * 1.02
+		draw_texture_rect(tile_tex, Rect2(center - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
+		# Crisp small order badge in bottom-right corner so checkpoint sequence stays clear
+		var badge_pos := center + Vector2(_cell_size * 0.30, _cell_size * 0.28)
+		draw_circle(badge_pos, 9.0, Color("#FAF6EE"))
+		draw_arc(badge_pos, 9.0, 0.0, TAU, 16, color, 1.6)
+		draw_string(font, badge_pos + Vector2(-7.0, 4.0), label, HORIZONTAL_ALIGNMENT_CENTER, 14.0, 11, color)
+		return
 	var r := _cell_size * 0.36
 	draw_circle(center, r, Color(color.r, color.g, color.b, 0.16))
 	draw_arc(center, r, 0.0, TAU, 24, color, 2.2)
 	draw_string(font, center + Vector2(-9.0, 5.0), label, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 14, color)
+
+func _draw_center_banner(font: Font) -> void:
+	var progress: float = 1.0 - (_banner_ttl / maxf(0.01, _banner_max_ttl))
+	var alpha: float = 1.0
+	if progress < 0.12:
+		alpha = progress / 0.12
+	elif progress > 0.78:
+		alpha = (1.0 - progress) / 0.22
+	alpha = clampf(alpha, 0.0, 1.0)
+	var pop_scale: float = 1.0 + (1.0 - minf(1.0, progress / 0.14)) * 0.16
+	var w: float = minf(size.x - 48.0, 420.0) * pop_scale
+	var h: float = 68.0 * pop_scale
+	var rect := Rect2((size.x - w) * 0.5, 58.0, w, h)
+
+	draw_rect(rect, Color(0.969, 0.945, 0.898, 0.94 * alpha), true)
+	draw_rect(rect, Color(0.22, 0.19, 0.16, 0.92 * alpha), false, 3.0)
+	var inner_col := _banner_color
+	inner_col.a = 0.92 * alpha
+	draw_rect(rect.grow(-5.0), inner_col, false, 1.8)
+	draw_string(font, Vector2(rect.position.x, rect.position.y + 30.0), _banner_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 22, inner_col)
+	if not _banner_sub.is_empty():
+		draw_string(font, Vector2(rect.position.x, rect.position.y + 54.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13, Color(0.26, 0.23, 0.20, 0.90 * alpha))
 
 func _draw_tower(t: TowerInstance, font: Font) -> void:
 	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
@@ -554,12 +658,22 @@ func _draw_tower(t: TowerInstance, font: Font) -> void:
 	draw_circle(center, r, Color("#FAF6EE"))
 
 	# Custom PNG sprite if available via ArtRegistry, else upgraded procedural Sumi-e emblem
+	# Apply elastic squash-and-stretch attack recoil bounce when firing!
+	var scale_x: float = 1.0
+	var scale_y: float = 1.0
+	if _tower_attack_pulses.has(t.instance_id):
+		var p_norm: float = clampf(float(_tower_attack_pulses[t.instance_id]) / 0.22, 0.0, 1.0)
+		var wave := sin(p_norm * PI)
+		scale_x = 1.0 + wave * 0.18
+		scale_y = 1.0 - wave * 0.08 + (wave * wave) * 0.22
+
 	var sprite := ArtRegistry.get_shikigami_sprite(t.shikigami_id) if ArtRegistry != null else null
 	if sprite != null:
-		var sp_sz := r * 1.90
-		draw_texture_rect(sprite, Rect2(center - Vector2(sp_sz * 0.5, sp_sz * 0.5), Vector2(sp_sz, sp_sz)), false)
+		var sp_w := r * 1.90 * scale_x
+		var sp_h := r * 1.90 * scale_y
+		draw_texture_rect(sprite, Rect2(center - Vector2(sp_w * 0.5, sp_h * 0.5), Vector2(sp_w, sp_h)), false)
 	else:
-		_draw_shikigami_motif(t.shikigami_id, center, r, ink_col)
+		_draw_shikigami_motif(t.shikigami_id, center, r * scale_x, ink_col)
 		var kanji: String = s_data.kanji_seal if s_data != null else "?"
 		draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, ink_col)
 

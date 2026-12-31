@@ -292,6 +292,7 @@ func _test_meta_and_snapshot_persistence() -> void:
 	var prof := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
 	prof.magatama = 400
 	prof.sfx_muted = true
+	prof.bgm_muted = true
 	prof.tutorial_completed = true
 	prof.record_map_progress("shrine_courtyard", 20, true)
 	prof.record_map_progress("misty_bridge", 26, true)
@@ -316,6 +317,7 @@ func _test_meta_and_snapshot_persistence() -> void:
 	_assert_eq(loaded.get_max_rerolls(), 2, "Loaded reroll upgrade matches")
 	_assert_true(loaded.is_recipe_unlocked("recipe_raijin"), "Loaded unlocked recipe matches")
 	_assert_true(loaded.sfx_muted, "Loaded sfx_muted preference persists")
+	_assert_true(loaded.bgm_muted, "Loaded bgm_muted preference persists")
 	_assert_true(loaded.tutorial_completed, "Loaded tutorial_completed preference persists")
 	_assert_eq(loaded.get_map_stamp("shrine_courtyard"), "完", "Persisted '完' map stamp matches")
 	_assert_eq(loaded.get_map_stamp("misty_bridge"), "極", "Persisted '極' map stamp matches")
@@ -361,8 +363,9 @@ func _test_meta_and_snapshot_persistence() -> void:
 
 func _test_audio_art_and_ui_scenes() -> void:
 	print("[Test] SoundManager, ArtRegistry, SumiTheme & Scenes")
-	for sfx_id in ["tap", "place", "keep", "merge", "synthesize", "reroll", "wave_start", "victory", "defeat"]:
+	for sfx_id in ["tap", "place", "keep", "merge", "synthesize", "reroll", "wave_start", "boss_incoming", "victory", "defeat"]:
 		_assert_true(SoundManager.is_sound_loaded(sfx_id), "SFX clip '%s' synthesized" % sfx_id)
+	_assert_true(SoundManager.is_bgm_loaded(), "Pentatonic Koto BGM loop synthesized")
 
 	_assert_true(ArtRegistry.get_washi_texture() != null, "Washi paper texture loaded")
 	_assert_true(ArtRegistry.get_menu_bg() != null, "Main menu Sumi-e backdrop loaded")
@@ -381,6 +384,8 @@ func _test_audio_art_and_ui_scenes() -> void:
 	_assert_true(ArtRegistry.get_enemy_sprite_for("paper_crane_spirit", false, true) != null, "Flying enemy sprite paper_crane_spirit loaded")
 	_assert_true(ArtRegistry.get_enemy_sprite_for("ink_boss_20", true, false) != null, "Boss enemy sprite resolves to ink_boss")
 	_assert_true(ArtRegistry.get_enemy_sprite_for("endless_25", true, false) != null, "Endless boss resolves to ink_boss")
+	for tid in ["torii", "shrine", "stone_lantern", "boulder"]:
+		_assert_true(ArtRegistry.get_tile_sprite(tid) != null, "Sumi-e tile sprite loaded: %s" % tid)
 	_assert_eq(ArtRegistry.get_shikigami_sprite_path("kitsune"), "res://assets/sprites/shikigami/kitsune.png", "Art pipeline path convention matches")
 	var spec := ArtRegistry.get_pipeline_spec()
 	_assert_true(spec.has("palette"), "Art pipeline spec exposes palette")

@@ -14,6 +14,7 @@ var lbl_status: Label
 var btn_menu: Button
 var btn_codex: Button
 var btn_meta: Button
+var btn_bgm: Button
 var btn_sfx: Button
 var btn_speed: Button
 var btn_debug: Button
@@ -133,6 +134,11 @@ func _build_ui() -> void:
 	btn_meta.text = "神龕"
 	btn_meta.pressed.connect(_open_meta_shrine)
 	top_hbox.add_child(btn_meta)
+
+	btn_bgm = Button.new()
+	btn_bgm.text = "音樂:開"
+	btn_bgm.pressed.connect(_toggle_bgm)
+	top_hbox.add_child(btn_bgm)
 
 	btn_sfx = Button.new()
 	btn_sfx.text = "音效:開"
@@ -541,6 +547,15 @@ func _open_codex() -> void:
 	if controller != null and controller.meta_profile != null:
 		codex_overlay.open(controller.meta_profile, controller)
 
+func _toggle_bgm() -> void:
+	if SoundManager == null:
+		return
+	var is_muted := SoundManager.toggle_bgm_mute()
+	if controller != null and controller.meta_profile != null:
+		controller.meta_profile.bgm_muted = is_muted
+		emit_signal("meta_profile_changed")
+	refresh_ui()
+
 func _toggle_sfx() -> void:
 	if SoundManager == null:
 		return
@@ -668,6 +683,7 @@ func refresh_ui() -> void:
 	]
 	btn_speed.text = "倍速 %dx" % int(controller.battle_speed)
 	if SoundManager != null:
+		btn_bgm.text = "音樂:關" if SoundManager.bgm_muted else "音樂:開"
 		btn_sfx.text = "音效:關" if SoundManager.muted else "音效:開"
 
 	# Refresh active recipe board highlight if still active

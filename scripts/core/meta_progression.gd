@@ -19,6 +19,7 @@ var talisman_power_level: int = 0           # 0: +40%, 1: +60%, 2: +80%, 3: +100
 var reroll_upgrade_level: int = 0           # 0..3 -> 1..4 rerolls per run
 var equipped_talismans: Array[String] = []  # Array of base shikigami_ids
 var sfx_muted: bool = false
+var bgm_muted: bool = false
 var tutorial_completed: bool = false
 var map_records: Dictionary = {}            # map_id -> {"best_wave": int, "cleared": bool}
 
@@ -183,6 +184,7 @@ func to_dict() -> Dictionary:
 		"reroll_upgrade_level": reroll_upgrade_level,
 		"equipped_talismans": equipped_talismans.duplicate(),
 		"sfx_muted": sfx_muted,
+		"bgm_muted": bgm_muted,
 		"tutorial_completed": tutorial_completed,
 		"map_records": map_records.duplicate(true),
 	}
@@ -211,6 +213,7 @@ static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProf
 		if p.equipped_talismans.size() < p.talisman_slot_count:
 			p.equipped_talismans.append(str(sid))
 	p.sfx_muted = bool(d.get("sfx_muted", false))
+	p.bgm_muted = bool(d.get("bgm_muted", false))
 	p.tutorial_completed = bool(d.get("tutorial_completed", false))
 	var raw_rec = d.get("map_records", {})
 	if typeof(raw_rec) == TYPE_DICTIONARY:

@@ -1,18 +1,23 @@
 extends Node
 
 # Autoload: SoundManager
-# Procedural Japanese pentatonic & traditional-inspired SFX synthesizer.
+# Procedural Japanese pentatonic SFX & serene looping Koto/Shakuhachi BGM synthesizer.
 # Zero external binary audio dependencies; works seamlessly on Mobile & WebGL2.
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 6
 
 var muted: bool = false
+var bgm_muted: bool = false
 var master_volume_db: float = -6.0
+var bgm_volume_db: float = -14.5
 
 var _streams: Dictionary = {}  # String -> AudioStreamWAV
 var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
+var _bgm_stream: AudioStreamWAV
+var _bgm_player: AudioStreamPlayer
+var _in_combat: bool = false
 var _initialized: bool = false
 
 func _ready() -> void:
@@ -29,7 +34,20 @@ func initialize_if_needed() -> void:
 		add_child(p)
 		_players.append(p)
 
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = bgm_volume_db
+	add_child(_bgm_player)
+
 	_generate_all_sfx()
+	_bgm_stream = _synth_pentatonic_bgm()
+	_bgm_player.stream = _bgm_stream
+
+# Wake up Web Audio BGM automatically on the player's first gesture
+func _input(event: InputEvent) -> void:
+	if bgm_muted or DisplayServer.get_name() == "headless":
+		return
+	if event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey:
+		ensure_bgm_playing()
 
 func set_muted(value: bool) -> void:
 	muted = value
@@ -38,8 +56,37 @@ func toggle_mute() -> bool:
 	muted = not muted
 	return muted
 
+func set_bgm_muted(value: bool) -> void:
+	bgm_muted = value
+	if _bgm_player == null:
+		return
+	if bgm_muted:
+		_bgm_player.stop()
+	else:
+		ensure_bgm_playing()
+
+func toggle_bgm_mute() -> bool:
+	set_bgm_muted(not bgm_muted)
+	return bgm_muted
+
+func set_combat_intensity(in_combat: bool) -> void:
+	_in_combat = in_combat
+	if _bgm_player != null:
+		_bgm_player.volume_db = (bgm_volume_db + 2.5) if _in_combat else bgm_volume_db
+
+func ensure_bgm_playing() -> void:
+	if bgm_muted or DisplayServer.get_name() == "headless":
+		return
+	initialize_if_needed()
+	if _bgm_player != null and _bgm_stream != null and not _bgm_player.playing:
+		_bgm_player.volume_db = (bgm_volume_db + 2.5) if _in_combat else bgm_volume_db
+		_bgm_player.play()
+
 func is_sound_loaded(sound_id: String) -> bool:
 	return _streams.has(sound_id)
+
+func is_bgm_loaded() -> bool:
+	return _bgm_stream != null
 
 func play(sound_id: String, pitch_jitter: float = 0.0) -> void:
 	if muted:
@@ -58,34 +105,22 @@ func play(sound_id: String, pitch_jitter: float = 0.0) -> void:
 	player.play()
 
 func _generate_all_sfx() -> void:
-	# Bamboo woodblock preview tick
 	_streams["tap"] = _synth_sweep(0.055, 680.0, 440.0, 0.35, 38.0, false)
-	# Go-stone / clapper placement snap
 	_streams["place"] = _synth_woodblock(0.095, 390.0, 210.0, 0.55)
-	# Blocked / invalid low thud
 	_streams["invalid"] = _synth_sweep(0.11, 175.0, 105.0, 0.48, 22.0, false)
-	# Keep candidate: bright koto pluck pair (D5, A5)
 	_streams["keep"] = _synth_notes([587.33, 880.0], 0.055, 0.24, 0.42, true)
-	# Same-round merge: ascending Yo-scale arpeggio (D5, E5, A5, D6)
 	_streams["merge"] = _synth_notes([587.33, 659.25, 880.0, 1174.66], 0.055, 0.30, 0.46, true)
-	# Great Yokai synthesis: temple bell + pentatonic chord
 	_streams["synthesize"] = _synth_temple_bell(0.68, 293.66, [587.33, 880.0, 1174.66])
-	# Reroll: wind-chime shimmer
 	_streams["reroll"] = _synth_notes([783.99, 987.77, 1174.66, 1318.51], 0.04, 0.20, 0.34, true)
-	# Wave start: resonant taiko drum
 	_streams["wave_start"] = _synth_taiko(0.28, 128.0, 56.0, 0.65)
-	# Air wave warning: twin high chime
+	_streams["boss_incoming"] = _synth_boss_horn(0.75)
 	_streams["air_warning"] = _synth_notes([659.25, 987.77], 0.11, 0.26, 0.38, false)
-	# Upgrade / unlock: ascending chime
 	_streams["upgrade"] = _synth_notes([440.0, 587.33, 659.25], 0.06, 0.24, 0.40, true)
-	# Remove stone lantern: crumble snap
 	_streams["remove"] = _synth_sweep(0.13, 280.0, 120.0, 0.45, 20.0, true)
-	# Victory fanfare (Yo pentatonic)
 	_streams["victory"] = _synth_notes([587.33, 659.25, 783.99, 880.0, 1174.66], 0.085, 0.42, 0.45, true)
-	# Defeat gentle descending cadence
 	_streams["defeat"] = _synth_notes([440.0, 392.0, 329.63, 293.66], 0.13, 0.40, 0.42, false)
 
-func _build_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+func _build_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in range(samples.size()):
@@ -98,7 +133,82 @@ func _build_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = bytes
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = samples.size()
 	return wav
+
+func _synth_pentatonic_bgm() -> AudioStreamWAV:
+	# Serene 16-second Japanese Yo-scale Koto + soft drone loop (32 beats @ 0.5s)
+	var beat_sec: float = 0.50
+	var num_beats: int = 32
+	var total_sec: float = beat_sec * float(num_beats)
+	var total_samples: int = int(total_sec * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(total_samples)
+
+	# Soft continuous D3 + A3 ambient drone pad (faded at loop boundaries via cosine window)
+	for i in range(total_samples):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var lfo: float = 0.75 + 0.25 * sin(TAU * t / total_sec * 2.0)
+		var drone: float = (sin(TAU * 146.83 * t) * 0.6 + sin(TAU * 220.0 * t) * 0.4) * 0.08 * lfo
+		buf[i] = drone
+
+	# Tranquil Japanese Yo pentatonic melody (0.0 = rest)
+	# D4=293.66, E4=329.63, G4=392.0, A4=440.0, B4=493.88, D5=587.33, E5=659.25, G5=783.99, A5=880.0
+	var melody: Array[float] = [
+		293.66, 0.0, 440.0, 587.33,  659.25, 0.0, 587.33, 440.0,
+		392.00, 0.0, 440.0, 493.88,  440.00, 0.0, 329.63, 0.0,
+		293.66, 329.63, 440.0, 0.0,  587.33, 659.25, 783.99, 659.25,
+		587.33, 0.0, 493.88, 440.0,  392.00, 329.63, 293.66, 0.0,
+	]
+	var bass: Array[float] = [
+		146.83, 0.0, 0.0, 0.0,  220.00, 0.0, 0.0, 0.0,
+		196.00, 0.0, 0.0, 0.0,  164.81, 0.0, 0.0, 0.0,
+		146.83, 0.0, 0.0, 0.0,  220.00, 0.0, 0.0, 0.0,
+		196.00, 0.0, 220.0, 0.0, 146.83, 0.0, 0.0, 0.0,
+	]
+
+	for b in range(num_beats):
+		var start_i: int = int(float(b) * beat_sec * SAMPLE_RATE)
+		if melody[b] > 0.0:
+			_add_koto_pluck(buf, start_i, melody[b], 1.15, 0.24, total_samples)
+		if bass[b] > 0.0:
+			_add_koto_pluck(buf, start_i, bass[b], 1.65, 0.16, total_samples)
+
+	return _build_wav(buf, true)
+
+func _add_koto_pluck(buf: PackedFloat32Array, start_i: int, freq: float, dur: float, amp: float, total_samples: int) -> void:
+	var n: int = int(dur * SAMPLE_RATE)
+	for j in range(n):
+		var pos: int = (start_i + j) % total_samples
+		var t: float = float(j) / float(SAMPLE_RATE)
+		var env: float = exp(-3.8 * t) * minf(1.0, t / 0.012)
+		var sig: float = (
+			sin(TAU * freq * t) * 0.70
+			+ sin(TAU * freq * 2.0 * t) * 0.22 * exp(-6.5 * t)
+			+ sin(TAU * freq * 3.0 * t) * 0.08 * exp(-11.0 * t)
+		)
+		buf[pos] = clampf(buf[pos] + sig * env * amp, -0.95, 0.95)
+
+func _synth_boss_horn(duration: float) -> AudioStreamWAV:
+	var count := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	var p1: float = 0.0
+	for i in range(count):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var freq: float = 98.0 + 38.0 * exp(-12.0 * t)
+		p1 += TAU * freq / float(SAMPLE_RATE)
+		var env1: float = exp(-3.2 * t) * minf(1.0, t / 0.01)
+		var hit2: float = 0.0
+		if t >= 0.26:
+			var t2 := t - 0.26
+			hit2 = sin(TAU * 73.42 * t2) * exp(-4.0 * t2) * minf(1.0, t2 / 0.01) * 0.55
+		var gong: float = sin(TAU * 146.83 * t) * 0.28 * exp(-2.5 * t) + sin(TAU * 220.0 * t) * 0.16 * exp(-3.5 * t)
+		buf[i] = clampf((sin(p1) * 0.55 * env1 + hit2 + gong) * 0.75, -1.0, 1.0)
+	return _build_wav(buf)
 
 func _synth_sweep(duration: float, f0: float, f1: float, amp: float, decay: float, add_noise: bool) -> AudioStreamWAV:
 	var count := int(duration * SAMPLE_RATE)

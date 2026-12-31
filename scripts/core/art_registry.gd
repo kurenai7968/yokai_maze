@@ -7,6 +7,7 @@ extends Node
 
 const SHIKIGAMI_SPRITE_DIR: String = "res://assets/sprites/shikigami/"
 const ENEMY_SPRITE_DIR: String = "res://assets/sprites/enemies/"
+const TILE_SPRITE_DIR: String = "res://assets/sprites/tiles/"
 const PORTRAIT_DIR: String = "res://assets/portraits/"
 const UI_ASSET_DIR: String = "res://assets/ui/"
 const FONT_CANDIDATES: Array[String] = [
@@ -37,6 +38,12 @@ func get_shikigami_portrait_path(shikigami_id: String) -> String:
 
 func get_enemy_sprite_path(enemy_id: String) -> String:
 	return "%s%s.png" % [ENEMY_SPRITE_DIR, enemy_id]
+
+func get_tile_sprite_path(tile_id: String) -> String:
+	return "%s%s.png" % [TILE_SPRITE_DIR, tile_id]
+
+func get_tile_sprite(tile_id: String) -> Texture2D:
+	return _load_optional_texture(get_tile_sprite_path(tile_id))
 
 func get_shikigami_sprite(shikigami_id: String) -> Texture2D:
 	return _load_optional_texture(get_shikigami_sprite_path(shikigami_id))

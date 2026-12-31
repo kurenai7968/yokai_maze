@@ -5,6 +5,7 @@ const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle_scene.tscn"
 var selected_map_id: String = "shrine_courtyard"
 
 var _lbl_magatama: Label
+var _btn_bgm: Button
 var _btn_sfx: Button
 var _btn_continue: Button
 var _lbl_talisman_hint: Label
@@ -77,32 +78,24 @@ func _build_ui() -> void:
 	_lbl_magatama.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.18))
 	status_hbox.add_child(_lbl_magatama)
 
+	_btn_bgm = Button.new()
+	_btn_bgm.pressed.connect(_toggle_bgm)
+	status_hbox.add_child(_btn_bgm)
+
 	_btn_sfx = Button.new()
 	_btn_sfx.pressed.connect(_toggle_sfx)
 	status_hbox.add_child(_btn_sfx)
 
-	# Main Hero Area: Left = Scenic Torii View, Right = Clean Title + Primary Action Scroll
-	var hero := HBoxContainer.new()
-	hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero.add_theme_constant_override("separation", 24)
-	root.add_child(hero)
-
-	# Left scenic open area (lets the Sumi-e Torii gate, bamboo, and mountains shine!)
-	var scenic_left := Control.new()
-	scenic_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scenic_left.size_flags_stretch_ratio = 1.15
-	hero.add_child(scenic_left)
-
-	# Right primary menu scroll card
-	var right_center := CenterContainer.new()
-	right_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_center.size_flags_stretch_ratio = 1.0
-	hero.add_child(right_center)
+	# Centered Title & Primary Action Scroll Card (centered cleanly over Sumi-e Torii backdrop)
+	var center_hero := CenterContainer.new()
+	center_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(center_hero)
 
 	var menu_card := PanelContainer.new()
-	menu_card.custom_minimum_size = Vector2(450, 0)
-	menu_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(28.0, 0.94))
-	right_center.add_child(menu_card)
+	menu_card.custom_minimum_size = Vector2(460, 0)
+	menu_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(28.0, 0.92))
+	center_hero.add_child(menu_card)
 
 	var menu_vbox := VBoxContainer.new()
 	menu_vbox.add_theme_constant_override("separation", 14)
@@ -386,7 +379,10 @@ func _refresh_ui() -> void:
 		_lbl_talisman_hint.text = "出戰祈願御守：%s" % tal_txt
 
 	if SoundManager != null:
+		_btn_bgm.text = "音樂：關" if SoundManager.bgm_muted else "音樂：開"
 		_btn_sfx.text = "音效：關" if SoundManager.muted else "音效：開"
+		SoundManager.set_combat_intensity(false)
+		SoundManager.ensure_bgm_playing()
 
 	# Continue Saved Run button (always visible per clean 3-button menu design)
 	var snap_info := SaveManager.get_snapshot_summary()
@@ -405,6 +401,15 @@ func _refresh_ui() -> void:
 		_btn_continue.remove_theme_stylebox_override("hover")
 		_btn_continue.remove_theme_stylebox_override("pressed")
 		_btn_continue.remove_theme_color_override("font_color")
+
+func _toggle_bgm() -> void:
+	if SoundManager == null:
+		return
+	var is_muted := SoundManager.toggle_bgm_mute()
+	if SaveManager.current_profile != null:
+		SaveManager.current_profile.bgm_muted = is_muted
+		SaveManager.save_profile()
+	_refresh_ui()
 
 func _toggle_sfx() -> void:
 	if SoundManager == null:
