@@ -17,6 +17,12 @@ enum CellType {
 	DRAFT_CANDIDATE = 5,  # 本回合剛放下的 4 隻候選式神
 }
 
+enum RunMode {
+	STANDARD = 0,  # 一般結界
+	RANDOM = 1,    # 隨機結界
+	ENDLESS = 2,   # 無盡模式
+}
+
 enum RunPhase {
 	BUILD = 0,    # 放 4 隻候選式神
 	PICK = 1,     # 選留 1 隻 / 同回合直合 / 改命重抽
@@ -87,6 +93,17 @@ static func tier_color(tier: int) -> Color:
 			return Color("#5B3A8C")  # 紫墨神格
 		_:
 			return Color("#3A3A3A")
+
+static func run_mode_name(mode: int) -> String:
+	match mode:
+		RunMode.STANDARD:
+			return "一般結界"
+		RunMode.RANDOM:
+			return "隨機結界"
+		RunMode.ENDLESS:
+			return "無盡模式"
+		_:
+			return "一般結界"
 
 static func phase_name(phase: int) -> String:
 	match phase:

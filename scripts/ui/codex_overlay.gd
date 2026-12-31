@@ -8,6 +8,8 @@ signal highlight_recipe_requested(recipe_id: String, tower_ids: Array[int])
 var _profile: MetaProfile
 var _controller: RunController
 
+var _margin: MarginContainer
+var _card: PanelContainer
 var _tabs: TabContainer
 var _base_list: VBoxContainer
 var _recipe_list: VBoxContainer
@@ -17,14 +19,21 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	_build_ui()
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
+
+func _apply_safe_area() -> void:
+	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
 
 func open(profile: MetaProfile, controller: RunController = null) -> void:
 	_profile = profile
 	_controller = controller
 	visible = true
 	refresh()
+	MobileUX.pop_in(_card, 0.16)
 
 func close_overlay() -> void:
+	MobileUX.haptic_tap()
 	visible = false
 	emit_signal("closed")
 
@@ -39,35 +48,40 @@ func _build_ui() -> void:
 	)
 	add_child(dim)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_margin)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(780, 560)
-	center.add_child(card)
+	_card = PanelContainer.new()
+	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
+	_margin.add_child(_card)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
-	card.add_child(root)
+	root.add_theme_constant_override("separation", 10)
+	_card.add_child(root)
 
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
 	root.add_child(header)
 
 	var title := Label.new()
 	title.text = "【式神與百鬼結印圖鑑】"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	_lbl_magatama = Label.new()
+	_lbl_magatama.add_theme_font_size_override("font_size", 16)
 	_lbl_magatama.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.15))
 	header.add_child(_lbl_magatama)
 
 	var btn_close := Button.new()
 	btn_close.text = "關閉 ×"
+	btn_close.custom_minimum_size = Vector2(96, 44)
 	btn_close.pressed.connect(close_overlay)
 	header.add_child(btn_close)
 
@@ -175,15 +189,15 @@ func _rebuild_recipes_tab() -> void:
 					if used_check.has(tid):
 						continue
 					var tw := _controller.get_tower_by_id(tid)
-					if tw != null and tw.shikigami_id == sid and tw.tier == tier:
+					if tw != null and tw.shikigami_id == sid and tw.tier >= tier:
 						has_it = true
 						used_check.append(tid)
 						break
 			var mark := "✓" if has_it else ""
-			ing_parts.append("%s%s(%s)" % [mark, sname, Enums.tier_name(tier)])
+			ing_parts.append("%s%s(%s+)" % [mark, sname, Enums.tier_name(tier)])
 
 		var ing_lbl := Label.new()
-		ing_lbl.text = "結印配方：" + " + ".join(ing_parts)
+		ing_lbl.text = "結印配方（最低品階以上即可，高階附注靈）：" + " + ".join(ing_parts)
 		ing_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_DARK)
 		info.add_child(ing_lbl)
 

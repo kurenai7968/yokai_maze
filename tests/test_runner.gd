@@ -10,11 +10,14 @@ func _ready() -> void:
 	ArtRegistry.initialize_if_needed()
 
 	_test_all_maps_and_pathfinder()
+	_test_random_map_generator_and_modes()
 	_test_emergency_anti_block_fallback()
 	_test_draw_engine()
 	_test_synthesis_engine()
+	_test_spirit_economy_overhaul()
 	_test_run_controller_rules()
 	_test_targeting_stats_and_highlights()
+	_test_countdown_and_skip_compensation()
 	_test_meta_and_snapshot_persistence()
 	_test_audio_art_and_ui_scenes()
 	_test_full_20_wave_simulation_smoke()
@@ -75,6 +78,53 @@ func _test_all_maps_and_pathfinder() -> void:
 	var fly := pf.compute_flying_path()
 	_assert_eq(fly.size(), m.get_ordered_waypoints().size(), "Flying path visits exact waypoints")
 
+func _test_random_map_generator_and_modes() -> void:
+	print("[Test] MapGenerator, Seed Determinism, Spacing, Modes & Random Snapshot")
+	var m1 := MapGenerator.generate(482913)
+	var m2 := MapGenerator.generate(482913)
+	_assert_true(m1.is_random, "Generated map is flagged as random")
+	_assert_eq(m1.map_seed, 482913, "Generated map preserves requested seed")
+	_assert_eq(m1.seed_code(), "#482913", "Formatted 6-digit seed code matches")
+	_assert_eq(m1.magatama_multiplier, MapGenerator.RANDOM_MAGATAMA_MULTIPLIER, "Random map applies elevated Magatama multiplier")
+	_assert_eq(m1.spawn_cell, m2.spawn_cell, "Same seed generates identical spawn")
+	_assert_eq(m1.goal_cell, m2.goal_cell, "Same seed generates identical goal")
+	_assert_eq(m1.checkpoints, m2.checkpoints, "Same seed generates identical Torii checkpoints")
+	_assert_eq(m1.natural_obstacles, m2.natural_obstacles, "Same seed generates identical obstacles")
+
+	var all_valid := true
+	for s in range(100100, 100130):
+		var rm := MapGenerator.generate(s)
+		if not MapGenerator.validate_map(rm):
+			all_valid = false
+			break
+	_assert_true(all_valid, "30 generated random maps all pass Torii spacing & path validation")
+
+	# Magatama multiplier math & Endless unlock
+	_assert_eq(MetaProfile.calculate_run_reward(10, false, 1.0), 80, "Standard 10-wave reward is 80")
+	_assert_eq(MetaProfile.calculate_run_reward(10, false, 1.25), 100, "Random 1.25x 10-wave reward is 100")
+	var prof := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
+	_assert_true(not prof.has_cleared_any(), "Endless mode is locked before clearing W20")
+	prof.record_map_progress("random", 20, true)
+	_assert_true(prof.has_cleared_any(), "Clearing W20 unlocks Endless mode")
+
+	# Endless mode direct launch & Random map snapshot round-trip
+	var rc_endless := RunController.new()
+	rc_endless.start_new_run(GameDatabase.get_map("shrine_courtyard"), prof, 55, Enums.RunMode.ENDLESS)
+	_assert_eq(rc_endless.run_mode, Enums.RunMode.ENDLESS, "RunController tracks ENDLESS run_mode")
+	_assert_true(rc_endless.endless_mode, "ENDLESS run_mode activates endless_mode immediately")
+
+	var rc_rand := RunController.new()
+	rc_rand.start_new_run(m1, prof, 77, Enums.RunMode.RANDOM)
+	rc_rand.wave_number = 4
+	var snap := rc_rand.to_snapshot()
+	var rc_restored := RunController.new()
+	_assert_true(rc_restored.load_from_snapshot(snap, prof), "Random map snapshot restores cleanly")
+	_assert_eq(rc_restored.run_mode, Enums.RunMode.RANDOM, "Restored snapshot preserves RANDOM run_mode")
+	_assert_eq(rc_restored.map_data.map_seed, 482913, "Restored snapshot preserves random map seed")
+	_assert_eq(rc_restored.map_data.checkpoints, m1.checkpoints, "Restored snapshot preserves random checkpoints")
+	_assert_eq(rc_restored.map_data.natural_obstacles, m1.natural_obstacles, "Restored snapshot preserves random obstacles")
+	_assert_eq(rc_restored.map_data.magatama_multiplier, MapGenerator.RANDOM_MAGATAMA_MULTIPLIER, "Restored snapshot preserves Magatama multiplier")
+
 func _test_emergency_anti_block_fallback() -> void:
 	print("[Test] Emergency Anti-Block Fallback")
 	var rc := RunController.new()
@@ -115,20 +165,20 @@ func _test_draw_engine() -> void:
 	_assert_true(float(weights["kitsune"]) > float(weights["kappa"]) * 1.7, "Talent + Talisman significantly boosts kitsune weight")
 
 	var d_low := DrawEngine.new(777)
-	var high_in_lv1: int = 0
+	var high_in_w1: int = 0
 	for _i in range(200):
 		var roll := d_low.roll_one(1, GameDatabase.base_shikigami_ids, prof)
 		if int(roll["tier"]) >= Enums.Tier.GOLD:
-			high_in_lv1 += 1
-	_assert_eq(high_in_lv1, 0, "Summon Lv.1 never rolls GOLD or DIVINE")
+			high_in_w1 += 1
+	_assert_eq(high_in_w1, 0, "Wave 1 never rolls GOLD or DIVINE")
 
 	var d_high := DrawEngine.new(777)
-	var high_in_lv6: int = 0
+	var high_in_w20: int = 0
 	for _i in range(200):
-		var roll := d_high.roll_one(6, GameDatabase.base_shikigami_ids, prof)
+		var roll := d_high.roll_one(20, GameDatabase.base_shikigami_ids, prof)
 		if int(roll["tier"]) >= Enums.Tier.GOLD:
-			high_in_lv6 += 1
-	_assert_true(high_in_lv6 > 100, "Summon Lv.6 rolls majority GOLD/DIVINE")
+			high_in_w20 += 1
+	_assert_true(high_in_w20 > 100, "Wave 20 naturally rolls majority GOLD/DIVINE")
 
 func _test_synthesis_engine() -> void:
 	print("[Test] SynthesisEngine")
@@ -162,6 +212,52 @@ func _test_synthesis_engine() -> void:
 	_assert_eq(eval2["craftable"].size(), 1, "Kyubi recipe becomes craftable with both ingredients")
 	_assert_eq(eval2["craftable"][0]["recipe"].id, "recipe_kyubi", "Craftable recipe is recipe_kyubi")
 
+func _test_spirit_economy_overhaul() -> void:
+	print("[Test] Spirit Economy Overhaul: >= Recipes, Over-Tier Infuse, Infinite Barrier, Tower Infuse & Spirit Reroll")
+	var rc := RunController.new()
+	var prof := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
+	rc.start_new_run(GameDatabase.get_map("shrine_courtyard"), prof, 303)
+
+	# 1. >= min tier recipe matching + over-tier & inherited infuse bonus
+	# Kyubi requires kitsune(VERMILION+) + yukionna(PAPER+)
+	var t_kit := TowerInstance.create(10, "kitsune", Enums.Tier.GOLD, Vector2i(3, 3), false)  # +1 over VERMILION
+	t_kit.infuse_level = 1
+	var t_yuki := TowerInstance.create(11, "yukionna", Enums.Tier.VERMILION, Vector2i(4, 3), false)  # +1 over PAPER
+	rc.towers = [t_kit, t_yuki]
+	rc.pathfinder.set_cell_type(t_kit.cell, Enums.CellType.TOWER)
+	rc.pathfinder.set_cell_type(t_yuki.cell, Enums.CellType.TOWER)
+
+	var eval := rc.evaluate_current_recipes()
+	_assert_eq(eval["craftable"].size(), 1, "Higher-tier materials (>= min tier) qualify for Kyubi recipe")
+	_assert_eq(int(eval["craftable"][0]["over_tier_bonus"]), 2, "Over-tier bonus equals +2 (1 from Gold Kitsune + 1 from Vermilion Yukionna)")
+	_assert_eq(int(eval["craftable"][0]["total_infuse_bonus"]), 3, "Total infuse bonus includes +1 inherited infuse level")
+	_assert_true(rc.synthesize_recipe("recipe_kyubi", 10), "Synthesizing with higher-tier materials succeeds")
+	var kyubi := rc.get_tower_by_id(10)
+	_assert_eq(kyubi.shikigami_id, "kyubi", "Primary tower upgraded to Kyubi")
+	_assert_eq(kyubi.infuse_level, 3, "Resulting Kyubi received +3 bonus infuse levels")
+
+	# 2. Single-tower infuse & infinite global barrier array damage scaling
+	var dmg_before := rc.get_tower_effective_damage(kyubi)
+	rc.spirit = 5000
+	var inf_cost := GameDatabase.get_tower_infuse_cost(kyubi.infuse_level)
+	_assert_true(rc.infuse_tower(kyubi.instance_id), "Single-tower infuse succeeds")
+	_assert_eq(kyubi.infuse_level, 4, "Tower infuse_level incremented to 4")
+	_assert_eq(rc.spirit, 5000 - inf_cost, "Single-tower infuse deducted exact Spirit cost")
+	_assert_true(rc.get_tower_effective_damage(kyubi) > dmg_before, "Single-tower infuse increases effective damage")
+
+	var dmg_pre_barrier := rc.get_tower_effective_damage(kyubi)
+	for _lv in range(7):
+		_assert_true(rc.upgrade_summon_array(), "Infinite global barrier array upgrades smoothly past Lv.6")
+	_assert_eq(rc.summon_level, 8, "Barrier array reached Lv.8 with no hard cap")
+	_assert_true(rc.get_tower_effective_damage(kyubi) > dmg_pre_barrier * 1.7, "Barrier array Lv.8 boosts global tower damage by +84%")
+
+	# Snapshot preserves infuse_level and uncapped summon_level
+	var snap := rc.to_snapshot()
+	var rc_snap := RunController.new()
+	_assert_true(rc_snap.load_from_snapshot(snap, prof), "Snapshot with infused tower & Lv.8 barrier loads cleanly")
+	_assert_eq(rc_snap.summon_level, 8, "Snapshot preserves uncapped summon_level = 8")
+	_assert_eq(rc_snap.get_tower_by_id(10).infuse_level, 4, "Snapshot preserves tower infuse_level = 4")
+
 func _test_run_controller_rules() -> void:
 	print("[Test] RunController Lifecycle, Reroll & Combat Rules")
 	var rc := RunController.new()
@@ -187,9 +283,21 @@ func _test_run_controller_rules() -> void:
 	rc.draw_engine.enqueue_forced_draw("raiju", Enums.Tier.PAPER)
 	rc.draw_engine.enqueue_forced_draw("karasu", Enums.Tier.PAPER)
 	rc.draw_engine.enqueue_forced_draw("kappa", Enums.Tier.PAPER)
-	_assert_true(rc.reroll_candidates(), "Reroll succeeds when charges > 0")
-	_assert_eq(rc.rerolls_remaining, 0, "Reroll decrements remaining count")
-	_assert_true(not rc.reroll_candidates(), "Reroll fails when charges == 0")
+	_assert_true(rc.reroll_candidates(), "Free 改命 reroll succeeds when charges > 0")
+	_assert_eq(rc.rerolls_remaining, 0, "Free 改命 decrements remaining count")
+	var sp_before_reroll: int = rc.spirit
+	var sp_reroll_cost: int = rc.get_next_reroll_spirit_cost()
+	_assert_eq(sp_reroll_cost, GameDatabase.SPIRIT_REROLL_BASE_COST, "First Spirit reroll costs base 20 Spirit")
+	rc.draw_engine.enqueue_forced_draw("kitsune", Enums.Tier.VERMILION)
+	rc.draw_engine.enqueue_forced_draw("raiju", Enums.Tier.PAPER)
+	rc.draw_engine.enqueue_forced_draw("karasu", Enums.Tier.PAPER)
+	rc.draw_engine.enqueue_forced_draw("kappa", Enums.Tier.PAPER)
+	_assert_true(rc.reroll_candidates(), "Spirit reroll succeeds after free 改命 is depleted")
+	_assert_eq(rc.spirit, sp_before_reroll - sp_reroll_cost, "Spirit reroll deducts Spirit cost")
+	_assert_eq(rc.get_next_reroll_spirit_cost(), GameDatabase.SPIRIT_REROLL_BASE_COST + GameDatabase.SPIRIT_REROLL_STEP_COST, "Second Spirit reroll cost escalates")
+	rc.spirit = 5
+	_assert_true(not rc.reroll_candidates(), "Spirit reroll fails when Spirit is insufficient")
+	rc.spirit = sp_before_reroll - sp_reroll_cost
 	var after_cells: Array[Vector2i] = []
 	for c in rc.get_candidates():
 		after_cells.append(c.cell)
@@ -449,6 +557,55 @@ func _test_audio_art_and_ui_scenes() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveManager.profile_path))
 	SaveManager.profile_path = orig_prof_path
 	SaveManager.snapshot_path = orig_snap_path
+
+func _test_countdown_and_skip_compensation() -> void:
+	print("[Test] Build Countdown Auto-Spawn & Skip-Build Spirit Compensation")
+	var prof := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
+
+	# 1. Skip BUILD with 0 candidates -> full 4-slot compensation, 0 stone lanterns
+	var rc := RunController.new()
+	rc.start_new_run(GameDatabase.get_map("shrine_courtyard"), prof, 101)
+	var sp0: int = rc.spirit
+	var expected_comp0: int = rc.get_skip_build_compensation()
+	_assert_eq(expected_comp0, 4 * rc.get_skip_slot_spirit_reward(), "0/4 build skip offers 4-slot spirit compensation")
+	_assert_true(rc.start_wave_early(false), "start_wave_early succeeds with 0 candidates")
+	_assert_eq(rc.phase, Enums.RunPhase.COMBAT, "Enters COMBAT immediately after 0-candidate skip")
+	_assert_eq(rc.spirit, sp0 + expected_comp0, "Spirit increases by exact 4-slot skip compensation")
+	_assert_eq(rc.stone_lanterns.size(), 0, "0-candidate skip adds zero stone lanterns")
+
+	# 2. Skip BUILD with 2 candidates -> 2-slot compensation + auto-keep higher tier
+	var rc2 := RunController.new()
+	rc2.start_new_run(GameDatabase.get_map("shrine_courtyard"), prof, 202)
+	rc2.draw_engine.enqueue_forced_draw("kitsune", Enums.Tier.PAPER)
+	rc2.draw_engine.enqueue_forced_draw("raiju", Enums.Tier.GOLD)
+	rc2.place_candidate(Vector2i(1, 1))
+	rc2.place_candidate(Vector2i(1, 2))
+	var sp2: int = rc2.spirit
+	var expected_comp2: int = rc2.get_skip_build_compensation()
+	_assert_eq(expected_comp2, 2 * rc2.get_skip_slot_spirit_reward(), "2/4 build skip offers 2-slot spirit compensation")
+	_assert_true(rc2.start_wave_early(false), "start_wave_early succeeds with 2 candidates")
+	_assert_eq(rc2.phase, Enums.RunPhase.COMBAT, "Enters COMBAT after partial-build skip")
+	_assert_eq(rc2.spirit, sp2 + expected_comp2, "Spirit increases by 2-slot compensation")
+	_assert_eq(rc2.get_permanent_towers().size(), 1, "Auto-keeps 1 candidate on partial skip")
+	_assert_eq(rc2.get_permanent_towers()[0].shikigami_id, "raiju", "Auto-keep picks highest-tier candidate (GOLD raiju)")
+	_assert_eq(rc2.stone_lanterns.size(), 1, "Unkept candidate becomes 1 stone lantern")
+
+	# 3. Countdown suspends when modal open and triggers auto-spawn when reaching 0
+	var rc3 := RunController.new()
+	rc3.start_new_run(GameDatabase.get_map("shrine_courtyard"), prof, 303)
+	rc3.countdown_suspended = true
+	rc3.step_build_countdown(25.0)
+	_assert_eq(rc3.phase, Enums.RunPhase.BUILD, "Suspended countdown does not trigger combat")
+	rc3.countdown_suspended = false
+	rc3.step_build_countdown(25.0)
+	_assert_eq(rc3.phase, Enums.RunPhase.COMBAT, "Countdown reaching 0 auto-starts combat")
+
+	# 4. Snapshot preserves auto_countdown_enabled
+	rc3.set_auto_countdown(false)
+	var snap := rc3.to_snapshot()
+	var rc4 := RunController.new()
+	_assert_true(rc4.load_from_snapshot(snap, prof), "Snapshot with countdown flag restores cleanly")
+	_assert_true(not rc4.auto_countdown_enabled, "Restored snapshot preserves auto_countdown_enabled=false")
 
 func _test_full_20_wave_simulation_smoke() -> void:
 	print("[Test] 20-Wave Automated Balance Smoke Test")

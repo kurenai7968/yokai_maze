@@ -4,6 +4,7 @@ extends RefCounted
 var instance_id: int = 0
 var shikigami_id: String = ""
 var tier: int = Enums.Tier.PAPER
+var infuse_level: int = 0
 var cell: Vector2i = Vector2i.ZERO
 var is_candidate: bool = false
 var attack_cooldown: float = 0.0
@@ -33,6 +34,7 @@ func to_dict() -> Dictionary:
 		"instance_id": instance_id,
 		"shikigami_id": shikigami_id,
 		"tier": tier,
+		"infuse_level": infuse_level,
 		"cell_x": cell.x,
 		"cell_y": cell.y,
 		"is_candidate": is_candidate,
@@ -50,6 +52,7 @@ static func from_dict(d: Dictionary) -> TowerInstance:
 		bool(d.get("is_candidate", false)),
 		int(d.get("target_priority", Enums.TargetPriority.FIRST))
 	)
+	t.infuse_level = maxi(0, int(d.get("infuse_level", 0)))
 	t.total_damage_dealt = float(d.get("total_damage_dealt", 0.0))
 	t.kills = int(d.get("kills", 0))
 	return t

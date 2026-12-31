@@ -14,6 +14,9 @@ signal run_finished(victory: bool, magatama_earned: int)
 
 const DRAFT_COUNT_PER_ROUND: int = 4
 const VALID_SPEEDS: Array[float] = [1.0, 2.0, 3.0]
+const BUILD_COUNTDOWN_SECONDS: float = 20.0
+const BUILD_GRACE_SECONDS: float = 8.0
+const SKIP_SLOT_SPIRIT_BASE: int = 8
 
 var map_data: MapData
 var pathfinder: GridPathfinder = GridPathfinder.new()
@@ -21,6 +24,7 @@ var draw_engine: DrawEngine = DrawEngine.new()
 var meta_profile: MetaProfile
 
 var phase: int = Enums.RunPhase.BUILD
+var run_mode: int = Enums.RunMode.STANDARD
 var wave_number: int = 1
 var endless_mode: bool = false
 var victory_reward_claimed: bool = false
@@ -30,8 +34,12 @@ var shrine_hp: int = 20
 var max_shrine_hp: int = 20
 var summon_level: int = 1
 var rerolls_remaining: int = 1
+var round_spirit_rerolls_used: int = 0
 var battle_speed: float = 1.0
 var is_paused: bool = false
+var auto_countdown_enabled: bool = true
+var countdown_suspended: bool = false
+var build_countdown: float = BUILD_COUNTDOWN_SECONDS
 
 var towers: Array[TowerInstance] = []
 var stone_lanterns: Array[Vector2i] = []
@@ -49,23 +57,32 @@ func _play_sfx(sound_id: String, jitter: float = 0.0) -> void:
 	if SoundManager != null:
 		SoundManager.play(sound_id, jitter)
 
-func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int = 0) -> void:
+func start_new_run(
+	p_map_data: MapData,
+	p_meta_profile: MetaProfile,
+	p_seed: int = 0,
+	p_run_mode: int = Enums.RunMode.STANDARD
+) -> void:
 	map_data = p_map_data
 	meta_profile = p_meta_profile
 	pathfinder.setup(map_data)
 	draw_engine = DrawEngine.new(p_seed)
 
 	phase = Enums.RunPhase.BUILD
+	run_mode = p_run_mode
 	wave_number = 1
-	endless_mode = false
+	endless_mode = (p_run_mode == Enums.RunMode.ENDLESS)
 	victory_reward_claimed = false
 	spirit = 60
 	shrine_hp = 20
 	max_shrine_hp = 20
 	summon_level = 1
 	rerolls_remaining = meta_profile.get_max_rerolls() if meta_profile != null else 1
+	round_spirit_rerolls_used = 0
 	battle_speed = 1.0
 	is_paused = false
+	countdown_suspended = false
+	build_countdown = BUILD_COUNTDOWN_SECONDS
 
 	towers.clear()
 	stone_lanterns.clear()
@@ -79,7 +96,9 @@ func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int
 
 	if SoundManager != null:
 		SoundManager.set_combat_intensity(false)
-	emit_signal("log_message", "新局開始：%s（改命次數：%d）" % [map_data.display_name, rerolls_remaining])
+	var mode_tag: String = Enums.run_mode_name(run_mode)
+	var mult_txt: String = "｜勾玉×%.2f" % map_data.magatama_multiplier if map_data.magatama_multiplier > 1.0 else ""
+	emit_signal("log_message", "新局開始：%s（%s%s｜改命 %d）" % [map_data.display_name, mode_tag, mult_txt, rerolls_remaining])
 	emit_signal("state_changed")
 
 func get_upcoming_wave() -> WaveData:
@@ -167,6 +186,89 @@ func toggle_pause() -> bool:
 	_play_sfx("tap")
 	return is_paused
 
+func set_auto_countdown(enabled: bool) -> void:
+	if auto_countdown_enabled == enabled:
+		return
+	auto_countdown_enabled = enabled
+	if auto_countdown_enabled and build_countdown <= 0.0:
+		build_countdown = BUILD_COUNTDOWN_SECONDS
+	emit_signal("state_changed")
+
+func toggle_auto_countdown() -> bool:
+	set_auto_countdown(not auto_countdown_enabled)
+	_play_sfx("tap")
+	return auto_countdown_enabled
+
+func get_skip_slot_spirit_reward() -> int:
+	return SKIP_SLOT_SPIRIT_BASE + int(wave_number / 2)
+
+func get_skip_build_compensation() -> int:
+	if phase != Enums.RunPhase.BUILD:
+		return 0
+	var unused: int = maxi(0, DRAFT_COUNT_PER_ROUND - get_candidates().size())
+	return unused * get_skip_slot_spirit_reward()
+
+func step_build_countdown(delta: float) -> void:
+	if not auto_countdown_enabled or is_paused or countdown_suspended or delta <= 0.0:
+		return
+	if phase != Enums.RunPhase.BUILD and phase != Enums.RunPhase.PICK:
+		return
+	build_countdown -= delta
+	if build_countdown <= 0.0:
+		build_countdown = 0.0
+		start_wave_early(true)
+
+func start_wave_early(from_countdown: bool = false) -> bool:
+	if phase != Enums.RunPhase.BUILD and phase != Enums.RunPhase.PICK:
+		return false
+	var cands := get_candidates()
+	var comp: int = 0
+	var unused: int = 0
+	if phase == Enums.RunPhase.BUILD:
+		unused = maxi(0, DRAFT_COUNT_PER_ROUND - cands.size())
+		comp = unused * get_skip_slot_spirit_reward()
+		if comp > 0:
+			spirit += comp
+
+	var tag: String = "【倒數出怪】" if from_countdown else "【提前開戰】"
+	if comp > 0:
+		emit_signal("log_message", "%s跳過 %d 次佈陣，化靈獲得 %d 靈力！" % [tag, unused, comp])
+
+	if cands.is_empty():
+		_start_combat_wave()
+		return true
+
+	_auto_resolve_candidates_and_start_combat(cands)
+	return true
+
+func _auto_resolve_candidates_and_start_combat(cands: Array[TowerInstance]) -> void:
+	var merges := SynthesisEngine.get_same_round_merge_options(cands)
+	if not merges.is_empty():
+		merges.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["to_tier"]) != int(b["to_tier"]):
+				return int(a["to_tier"]) > int(b["to_tier"])
+			return int(a["upgrade_steps"]) > int(b["upgrade_steps"])
+		)
+		var best_m: Dictionary = merges[0]
+		var target := get_tower_by_id(int(best_m["matching_ids"][0]))
+		if target != null:
+			var new_tier: int = int(best_m["to_tier"])
+			_play_sfx("merge")
+			emit_signal("cell_vfx", "merge", target.cell, Enums.tier_color(new_tier), Enums.tier_name(new_tier))
+			_finalize_pick_and_start_combat(target, new_tier)
+			return
+
+	var best_cand: TowerInstance = cands[0]
+	var best_score: float = -INF
+	for cand in cands:
+		var score: float = float(cand.tier) * 1000.0 + get_tower_effective_dps(cand)
+		if score > best_score:
+			best_score = score
+			best_cand = cand
+	_play_sfx("keep")
+	emit_signal("cell_vfx", "keep", best_cand.cell, Enums.tier_color(best_cand.tier), "")
+	_finalize_pick_and_start_combat(best_cand, best_cand.tier)
+
 # Two-step placement preview (BUILD phase only)
 func preview_place_candidate(cell: Vector2i) -> Dictionary:
 	if phase != Enums.RunPhase.BUILD:
@@ -191,7 +293,7 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 		return null
 
 	var rolled: Dictionary = draw_engine.roll_one(
-		summon_level,
+		wave_number,
 		GameDatabase.base_shikigami_ids,
 		meta_profile
 	)
@@ -223,28 +325,50 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 
 	if get_candidates().size() >= DRAFT_COUNT_PER_ROUND:
 		phase = Enums.RunPhase.PICK
+		build_countdown = maxf(build_countdown, BUILD_GRACE_SECONDS)
 		emit_signal("log_message", "已放置 4 隻式神，請選擇保留 1 隻、同回合直合或改命重抽")
+	else:
+		build_countdown = maxf(build_countdown, BUILD_GRACE_SECONDS)
 
 	emit_signal("state_changed")
 	return inst
 
-# Reroll all 4 placed candidates in-place during PICK phase
+func get_next_reroll_spirit_cost() -> int:
+	if rerolls_remaining > 0:
+		return 0
+	return GameDatabase.get_spirit_reroll_cost(round_spirit_rerolls_used)
+
+func can_reroll_candidates() -> bool:
+	if phase != Enums.RunPhase.PICK or get_candidates().is_empty():
+		return false
+	if rerolls_remaining > 0:
+		return true
+	return spirit >= get_next_reroll_spirit_cost()
+
+# Reroll all 4 placed candidates in-place during PICK phase.
+# Uses free 改命 charges first; once depleted, allows escalating Spirit rerolls.
 func reroll_candidates() -> bool:
 	if phase != Enums.RunPhase.PICK:
 		return false
-	if rerolls_remaining <= 0:
-		_play_sfx("invalid")
-		emit_signal("log_message", "改命次數已用盡")
-		return false
-
 	var cands := get_candidates()
 	if cands.is_empty():
 		return false
 
-	rerolls_remaining -= 1
+	var used_spirit_cost: int = 0
+	if rerolls_remaining > 0:
+		rerolls_remaining -= 1
+	else:
+		used_spirit_cost = get_next_reroll_spirit_cost()
+		if spirit < used_spirit_cost:
+			_play_sfx("invalid")
+			emit_signal("log_message", "靈力不足，無法重抽（需 %d 靈力）" % used_spirit_cost)
+			return false
+		spirit -= used_spirit_cost
+		round_spirit_rerolls_used += 1
+
 	for c in cands:
 		var rolled: Dictionary = draw_engine.roll_one(
-			summon_level,
+			wave_number,
 			GameDatabase.base_shikigami_ids,
 			meta_profile
 		)
@@ -259,7 +383,11 @@ func reroll_candidates() -> bool:
 		emit_signal("cell_vfx", "place", c.cell, Color("#C6932B"), "")
 
 	_play_sfx("reroll")
-	emit_signal("log_message", "【改命重抽】已重新召喚 4 隻式神（剩餘 %d 次）" % rerolls_remaining)
+	build_countdown = maxf(build_countdown, BUILD_GRACE_SECONDS)
+	if used_spirit_cost > 0:
+		emit_signal("log_message", "【靈力重抽】消耗 %d 靈力重新召喚 4 隻式神！" % used_spirit_cost)
+	else:
+		emit_signal("log_message", "【改命重抽】已重新召喚 4 隻式神（剩餘 %d 次）" % rerolls_remaining)
 	emit_signal("state_changed")
 	return true
 
@@ -334,22 +462,16 @@ func evaluate_current_recipes(extra_candidate: TowerInstance = null) -> Dictiona
 		extra_candidate
 	)
 
-# Returns board tower instance_ids that currently satisfy ingredients of recipe_id
+# Returns board tower instance_ids that currently satisfy ingredients of recipe_id (>= min tier)
 func get_recipe_matching_tower_ids(recipe_id: String) -> Array[int]:
 	var recipe: RecipeData = GameDatabase.recipes_by_id.get(recipe_id)
 	if recipe == null:
 		return []
-	var used_ids: Array[int] = []
-	for ing in recipe.ingredients:
-		var req_sid: String = ing["shikigami_id"]
-		var req_tier: int = int(ing["tier"])
-		for t in towers:
-			if t.is_candidate or used_ids.has(t.instance_id):
-				continue
-			if t.shikigami_id == req_sid and t.tier == req_tier:
-				used_ids.append(t.instance_id)
-				break
-	return used_ids
+	var res := SynthesisEngine.match_recipe_ingredients(get_permanent_towers(), recipe)
+	var out: Array[int] = []
+	for tid in res["matched_ids"]:
+		out.append(int(tid))
+	return out
 
 func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> bool:
 	if phase == Enums.RunPhase.VICTORY or phase == Enums.RunPhase.DEFEAT:
@@ -373,9 +495,12 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 	if primary_tower == null:
 		return false
 
-	# Upgrade primary tower into the Great Yokai / Deity
+	var total_infuse_bonus: int = int(match_entry.get("total_infuse_bonus", 0))
+
+	# Upgrade primary tower into the Great Yokai / Deity + apply over-tier / inherited infuse bonus
 	primary_tower.shikigami_id = recipe.result_tower_id
 	primary_tower.tier = Enums.Tier.DIVINE
+	primary_tower.infuse_level = total_infuse_bonus
 	primary_tower.attack_cooldown = 0.0
 	var res_data: ShikigamiData = GameDatabase.shikigami_by_id.get(recipe.result_tower_id)
 	if res_data != null and res_data.target_mode == Enums.TargetMode.AIR_PRIORITY:
@@ -393,18 +518,22 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 			_add_stone_lantern(c_cell)
 
 	_play_sfx("synthesize")
+	var bonus_lbl: String = "%s +%d" % [recipe.display_name, total_infuse_bonus] if total_infuse_bonus > 0 else recipe.display_name
 	emit_signal(
 		"cell_vfx",
 		"synthesize",
 		primary_tower.cell,
 		res_data.ink_color if res_data != null else Color("#C6932B"),
-		recipe.display_name
+		bonus_lbl
 	)
-	emit_signal("log_message", "【結印成功】召喚大妖怪「%s」！" % recipe.display_name)
+	if total_infuse_bonus > 0:
+		emit_signal("log_message", "【結印成功】召喚「%s」（高階材料附注靈 +%d）！" % [recipe.display_name, total_infuse_bonus])
+	else:
+		emit_signal("log_message", "【結印成功】召喚大妖怪「%s」！" % recipe.display_name)
 	emit_signal("state_changed")
 	return true
 
-# Allowed in BUILD, PICK, AND COMBAT
+# Infinite Global Barrier Array upgrade (+12% global damage per level; allowed in BUILD, PICK, COMBAT)
 func upgrade_summon_array() -> bool:
 	if phase == Enums.RunPhase.VICTORY or phase == Enums.RunPhase.DEFEAT:
 		return false
@@ -413,10 +542,54 @@ func upgrade_summon_array() -> bool:
 		return false
 	spirit -= cost
 	summon_level += 1
+	var bonus_pct: int = int(roundf((GameDatabase.get_barrier_damage_multiplier(summon_level) - 1.0) * 100.0))
 	_play_sfx("upgrade")
-	emit_signal("log_message", "召喚陣升至 Lv.%d！" % summon_level)
+	emit_signal("log_message", "【全場升陣】結界陣升至 Lv.%d（全場傷害 +%d%%）！" % [summon_level, bonus_pct])
 	emit_signal("state_changed")
 	return true
+
+# Single-Tower Infuse (單塔灌靈, +18% tower damage per level; allowed in BUILD, PICK, COMBAT)
+func can_infuse_tower(instance_id: int) -> bool:
+	if phase == Enums.RunPhase.VICTORY or phase == Enums.RunPhase.DEFEAT:
+		return false
+	var t := get_tower_by_id(instance_id)
+	if t == null or t.is_candidate:
+		return false
+	var cost: int = GameDatabase.get_tower_infuse_cost(t.infuse_level)
+	return spirit >= cost
+
+func infuse_tower(instance_id: int) -> bool:
+	if not can_infuse_tower(instance_id):
+		return false
+	var t := get_tower_by_id(instance_id)
+	var cost: int = GameDatabase.get_tower_infuse_cost(t.infuse_level)
+	spirit -= cost
+	t.infuse_level += 1
+	var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+	var t_name: String = sd.display_name if sd != null else t.shikigami_id
+	_play_sfx("upgrade")
+	emit_signal("cell_vfx", "keep", t.cell, Color("#C6932B"), "+%d" % t.infuse_level)
+	emit_signal("log_message", "【單塔注靈】%s 注靈至 +%d（消耗 %d 靈力）" % [t_name, t.infuse_level, cost])
+	emit_signal("state_changed")
+	return true
+
+func get_tower_effective_damage(tower: TowerInstance) -> float:
+	if tower == null:
+		return 0.0
+	var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(tower.shikigami_id)
+	if sd == null:
+		return 0.0
+	var meta_lv: int = GameDatabase.get_effective_meta_level(tower.shikigami_id, meta_profile)
+	var base_dmg: float = sd.get_damage_for_tier(tower.tier, meta_lv)
+	return base_dmg * GameDatabase.get_infuse_damage_multiplier(tower.infuse_level) * GameDatabase.get_barrier_damage_multiplier(summon_level)
+
+func get_tower_effective_dps(tower: TowerInstance) -> float:
+	if tower == null:
+		return 0.0
+	var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(tower.shikigami_id)
+	if sd == null:
+		return 0.0
+	return get_tower_effective_damage(tower) * sd.attack_speed
 
 # STRICTLY forbidden during COMBAT (maze structure locked in combat)
 func can_remove_stone_lantern(cell: Vector2i) -> bool:
@@ -608,8 +781,7 @@ func _tower_try_attack(tower: TowerInstance) -> bool:
 	if best_target == null:
 		return false
 
-	var meta_lv: int = GameDatabase.get_effective_meta_level(tower.shikigami_id, meta_profile)
-	var dmg: float = s_data.get_damage_for_tier(tower.tier, meta_lv)
+	var dmg: float = get_tower_effective_damage(tower)
 	var primary_dealt: float = 0.0
 
 	# Apply primary hit + special effect
@@ -674,6 +846,18 @@ func _apply_chain_hits(tower: TowerInstance, primary: EnemyInstance, chain_dmg: 
 		hit_ids.append(next_e.enemy_id)
 		cur_pos = next_e.position
 
+func _get_progress_record_key() -> String:
+	if run_mode == Enums.RunMode.ENDLESS:
+		return "endless"
+	if map_data != null and map_data.is_random:
+		return "random"
+	return map_data.id if map_data != null else "shrine_courtyard"
+
+func _get_magatama_multiplier() -> float:
+	if map_data != null:
+		return maxf(1.0, map_data.magatama_multiplier)
+	return 1.0
+
 func _handle_wave_cleared() -> void:
 	var cleared_wave: int = wave_number
 	spirit += active_wave.clear_bonus_spirit
@@ -682,13 +866,13 @@ func _handle_wave_cleared() -> void:
 	if SoundManager != null:
 		SoundManager.set_combat_intensity(false)
 	if meta_profile != null and map_data != null:
-		meta_profile.record_map_progress(map_data.id, cleared_wave, cleared_wave >= GameDatabase.STANDARD_MAX_WAVE)
+		meta_profile.record_map_progress(_get_progress_record_key(), cleared_wave, cleared_wave >= GameDatabase.STANDARD_MAX_WAVE)
 
 	if not endless_mode and cleared_wave >= GameDatabase.STANDARD_MAX_WAVE:
 		phase = Enums.RunPhase.VICTORY
 		var earned: int = 0
 		if not victory_reward_claimed:
-			earned = MetaProfile.calculate_run_reward(cleared_wave, true)
+			earned = MetaProfile.calculate_run_reward(cleared_wave, true, _get_magatama_multiplier())
 			victory_reward_claimed = true
 			if meta_profile != null:
 				meta_profile.magatama += earned
@@ -701,6 +885,8 @@ func _handle_wave_cleared() -> void:
 		return
 
 	wave_number += 1
+	round_spirit_rerolls_used = 0
+	build_countdown = BUILD_COUNTDOWN_SECONDS
 	phase = Enums.RunPhase.BUILD
 	var next_wave := get_upcoming_wave()
 	if next_wave != null and next_wave.is_flying:
@@ -713,6 +899,8 @@ func continue_endless() -> bool:
 		return false
 	endless_mode = true
 	wave_number = GameDatabase.STANDARD_MAX_WAVE + 1
+	round_spirit_rerolls_used = 0
+	build_countdown = BUILD_COUNTDOWN_SECONDS
 	phase = Enums.RunPhase.BUILD
 	emit_signal("log_message", "進入無盡模式：第 %d 波！" % wave_number)
 	emit_signal("state_changed")
@@ -726,18 +914,22 @@ func _handle_defeat() -> void:
 	pending_spawn_count = 0
 	var earned: int = 0
 	var cleared_count: int = maxi(0, wave_number - 1)
-	if SoundManager != null:
-		SoundManager.set_combat_intensity(false)
+	var mult: float = _get_magatama_multiplier()
 	if meta_profile != null and map_data != null:
-		meta_profile.record_map_progress(map_data.id, cleared_count, victory_reward_claimed)
+		meta_profile.record_map_progress(_get_progress_record_key(), cleared_count, victory_reward_claimed or cleared_count >= GameDatabase.STANDARD_MAX_WAVE)
 	if not victory_reward_claimed:
-		earned = MetaProfile.calculate_run_reward(cleared_count, false)
+		if endless_mode and cleared_count >= GameDatabase.STANDARD_MAX_WAVE:
+			var std_part: int = MetaProfile.calculate_run_reward(GameDatabase.STANDARD_MAX_WAVE, true, mult)
+			var endless_extra: int = int(roundf(float(cleared_count - GameDatabase.STANDARD_MAX_WAVE) * 12.0 * mult))
+			earned = std_part + endless_extra
+		else:
+			earned = MetaProfile.calculate_run_reward(cleared_count, false, mult)
 		if meta_profile != null:
 			meta_profile.magatama += earned
 	else:
-		# Extra endless bonus
+		# Extra endless bonus after already claiming W20 victory reward
 		var endless_waves: int = maxi(0, cleared_count - GameDatabase.STANDARD_MAX_WAVE)
-		earned = endless_waves * 12
+		earned = int(roundf(float(endless_waves) * 12.0 * mult))
 		if meta_profile != null:
 			meta_profile.magatama += earned
 	last_magatama_earned = earned
@@ -758,6 +950,8 @@ func debug_jump_to_wave(target_wave: int) -> void:
 		pathfinder.set_cell_type(t.cell, Enums.CellType.EMPTY)
 		towers.erase(t)
 	phase = Enums.RunPhase.BUILD
+	round_spirit_rerolls_used = 0
+	build_countdown = BUILD_COUNTDOWN_SECONDS
 	emit_signal("log_message", "[Debug] 已跳至第 %d 波（佈陣階段）" % wave_number)
 	emit_signal("state_changed")
 
@@ -770,9 +964,11 @@ func to_snapshot() -> Dictionary:
 	for t in towers:
 		if not t.is_candidate:
 			tower_arr.append(t.to_dict())
-	return {
-		"version": 2,
+	var snap: Dictionary = {
+		"version": 3,
 		"map_id": map_data.id,
+		"map_name": map_data.display_name,
+		"run_mode": run_mode,
 		"wave_number": wave_number,
 		"endless_mode": endless_mode,
 		"victory_reward_claimed": victory_reward_claimed,
@@ -782,17 +978,26 @@ func to_snapshot() -> Dictionary:
 		"summon_level": summon_level,
 		"rerolls_remaining": rerolls_remaining,
 		"battle_speed": battle_speed,
+		"auto_countdown_enabled": auto_countdown_enabled,
 		"next_instance_id": next_instance_id,
 		"rng_state": str(draw_engine.rng.state),
 		"stone_lanterns": lantern_arr,
 		"towers": tower_arr,
 	}
+	if map_data.is_random:
+		snap["map_data"] = map_data.to_dict()
+	return snap
 
 func load_from_snapshot(data: Dictionary, p_meta_profile: MetaProfile) -> bool:
 	if data.is_empty() or not data.has("map_id"):
 		return false
-	var m := GameDatabase.get_map(str(data["map_id"]))
-	start_new_run(m, p_meta_profile, 0)
+	var m: MapData
+	if data.has("map_data") and typeof(data["map_data"]) == TYPE_DICTIONARY:
+		m = MapData.from_dict(data["map_data"])
+	else:
+		m = GameDatabase.get_map(str(data["map_id"]))
+	var restored_mode: int = int(data.get("run_mode", Enums.RunMode.STANDARD))
+	start_new_run(m, p_meta_profile, 0, restored_mode)
 
 	wave_number = maxi(1, int(data.get("wave_number", 1)))
 	endless_mode = bool(data.get("endless_mode", false))
@@ -800,9 +1005,12 @@ func load_from_snapshot(data: Dictionary, p_meta_profile: MetaProfile) -> bool:
 	spirit = int(data.get("spirit", 60))
 	shrine_hp = int(data.get("shrine_hp", 20))
 	max_shrine_hp = int(data.get("max_shrine_hp", 20))
-	summon_level = clampi(int(data.get("summon_level", 1)), 1, GameDatabase.MAX_SUMMON_LEVEL)
+	summon_level = maxi(1, int(data.get("summon_level", 1)))
 	rerolls_remaining = maxi(0, int(data.get("rerolls_remaining", 1)))
+	round_spirit_rerolls_used = 0
 	battle_speed = float(data.get("battle_speed", 1.0))
+	auto_countdown_enabled = bool(data.get("auto_countdown_enabled", true))
+	build_countdown = BUILD_COUNTDOWN_SECONDS
 	next_instance_id = maxi(1, int(data.get("next_instance_id", 1)))
 	if data.has("rng_state"):
 		draw_engine.rng.state = int(str(data["rng_state"]))

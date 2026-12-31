@@ -6,6 +6,8 @@ signal request_open_shrine
 signal request_restart
 signal request_return_menu
 
+var _margin: MarginContainer
+var _card: PanelContainer
 var _lbl_banner: Label
 var _lbl_summary: Label
 var _mvp_list: VBoxContainer
@@ -15,11 +17,17 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	_build_ui()
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
+
+func _apply_safe_area() -> void:
+	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 44, 24, 44, 24)
 
 func show_result(controller: RunController, victory: bool, magatama_earned: int) -> void:
 	if controller == null:
 		return
 	visible = true
+	MobileUX.haptic_heavy()
 
 	if victory:
 		_lbl_banner.text = "【結界圓滿・大捷】"
@@ -31,15 +39,19 @@ func show_result(controller: RunController, victory: bool, magatama_earned: int)
 	var map_name: String = controller.map_data.display_name if controller.map_data != null else ""
 	var total_mag: int = controller.meta_profile.magatama if controller.meta_profile != null else 0
 	var cleared_waves: int = controller.wave_number if victory else maxi(0, controller.wave_number - 1)
-	_lbl_summary.text = "結界：%s ｜ 通過波次：第 %d 波 ｜ 獲得勾玉：+%d（總持有 %d）" % [
+	var mult: float = controller.map_data.magatama_multiplier if controller.map_data != null else 1.0
+	var mult_badge: String = "（×%.2f）" % mult if mult > 1.0 else ""
+	_lbl_summary.text = "結界：%s ｜ 通過波次：第 %d 波 ｜ 獲得勾玉：+%d%s（總持有 %d）" % [
 		map_name,
 		cleared_waves,
 		magatama_earned,
+		mult_badge,
 		total_mag,
 	]
 
 	_btn_endless.visible = victory and (controller.phase == Enums.RunPhase.VICTORY)
 	_rebuild_mvp_list(controller)
+	MobileUX.pop_in(_card, 0.20)
 
 func hide_overlay() -> void:
 	visible = false
@@ -50,18 +62,19 @@ func _build_ui() -> void:
 	dim.color = Color(0.12, 0.10, 0.08, 0.62)
 	add_child(dim)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_margin)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(660, 480)
-	card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(26.0, 0.98))
-	center.add_child(card)
+	_card = PanelContainer.new()
+	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.98))
+	_margin.add_child(_card)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
-	card.add_child(root)
+	_card.add_child(root)
 
 	_lbl_banner = Label.new()
 	_lbl_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -95,7 +108,7 @@ func _build_ui() -> void:
 
 	_btn_endless = Button.new()
 	_btn_endless.text = "進入無盡模式"
-	_btn_endless.custom_minimum_size = Vector2(0, 44)
+	_btn_endless.custom_minimum_size = Vector2(0, 50)
 	_btn_endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	SumiTheme.style_accent_button(_btn_endless, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))
 	_btn_endless.pressed.connect(func():
@@ -106,7 +119,7 @@ func _build_ui() -> void:
 
 	var btn_shrine := Button.new()
 	btn_shrine.text = "神龕強化"
-	btn_shrine.custom_minimum_size = Vector2(0, 44)
+	btn_shrine.custom_minimum_size = Vector2(0, 50)
 	btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1))
 	btn_shrine.pressed.connect(func(): emit_signal("request_open_shrine"))
@@ -114,7 +127,7 @@ func _build_ui() -> void:
 
 	var btn_retry := Button.new()
 	btn_retry.text = "再戰一局"
-	btn_retry.custom_minimum_size = Vector2(0, 44)
+	btn_retry.custom_minimum_size = Vector2(0, 50)
 	btn_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	SumiTheme.style_accent_button(btn_retry, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	btn_retry.pressed.connect(func():
@@ -125,7 +138,7 @@ func _build_ui() -> void:
 
 	var btn_menu := Button.new()
 	btn_menu.text = "返回主選單"
-	btn_menu.custom_minimum_size = Vector2(0, 44)
+	btn_menu.custom_minimum_size = Vector2(0, 50)
 	btn_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_menu.pressed.connect(func():
 		hide_overlay()

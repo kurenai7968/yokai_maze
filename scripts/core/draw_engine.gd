@@ -36,19 +36,19 @@ func get_effective_weights(base_ids: Array[String], profile: MetaProfile) -> Dic
 		weights[sid] = w
 	return weights
 
-func roll_one(summon_level: int, base_ids: Array[String], profile: MetaProfile) -> Dictionary:
+func roll_one(wave_number: int, base_ids: Array[String], profile: MetaProfile) -> Dictionary:
 	if not forced_queue.is_empty():
 		return forced_queue.pop_front()
 
-	var tier: int = _roll_tier(summon_level)
+	var tier: int = _roll_tier(wave_number)
 	var sid: String = _roll_shikigami_id(base_ids, profile)
 	return {
 		"shikigami_id": sid,
 		"tier": tier,
 	}
 
-func _roll_tier(summon_level: int) -> int:
-	var odds: Array = GameDatabase.get_tier_odds(summon_level)
+func _roll_tier(wave_number: int) -> int:
+	var odds: Array = GameDatabase.get_wave_tier_odds(wave_number)
 	var roll: float = rng.randf()
 	var acc: float = 0.0
 	for i in range(odds.size()):

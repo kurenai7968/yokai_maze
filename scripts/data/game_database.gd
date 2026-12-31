@@ -4,27 +4,30 @@ extends Node
 # Holds all Shikigami, Great Yokai, Recipes, Maps, Waves, and Summon Level odds.
 
 const STANDARD_MAX_WAVE: int = 20
-const MAX_SUMMON_LEVEL: int = 6
 const LANTERN_REMOVE_COST: int = 15
 
-# Summon Array Level -> [PAPER, VERMILION, GOLD, DIVINE] probabilities
-const SUMMON_TIER_ODDS: Dictionary = {
-	1: [0.85, 0.15, 0.00, 0.00],
-	2: [0.65, 0.30, 0.05, 0.00],
-	3: [0.45, 0.38, 0.15, 0.02],
-	4: [0.28, 0.40, 0.25, 0.07],
-	5: [0.15, 0.35, 0.35, 0.15],
-	6: [0.05, 0.25, 0.42, 0.28],
-}
+# Global Barrier Array (升陣): infinite scaling global damage aura (+12% per level above Lv.1)
+const BARRIER_DAMAGE_BONUS_PER_LEVEL: float = 0.12
 
-# Cost in Spirit Energy to upgrade FROM level -> level + 1
-const SUMMON_UPGRADE_COSTS: Dictionary = {
-	1: 40,
-	2: 75,
-	3: 120,
-	4: 180,
-	5: 260,
-}
+# Single-Tower Infuse (單塔灌靈): infinite scaling per-tower damage (+18% per level)
+const INFUSE_DAMAGE_BONUS_PER_LEVEL: float = 0.18
+const INFUSE_BASE_COST: int = 25
+const INFUSE_STEP_COST: int = 20
+
+# Spirit Reroll (改命用完後的靈力重抽): escalates within the same round, resets each wave
+const SPIRIT_REROLL_BASE_COST: int = 20
+const SPIRIT_REROLL_STEP_COST: int = 15
+
+# Natural Wave-Based Tier Odds -> [PAPER, VERMILION, GOLD, DIVINE]
+# Higher waves automatically unlock higher rarity odds; Barrier Array no longer gates rarity.
+const WAVE_TIER_BRACKETS: Array[Dictionary] = [
+	{"min_wave": 19, "odds": [0.05, 0.25, 0.42, 0.28]},
+	{"min_wave": 15, "odds": [0.15, 0.35, 0.35, 0.15]},
+	{"min_wave": 11, "odds": [0.28, 0.40, 0.25, 0.07]},
+	{"min_wave": 7,  "odds": [0.45, 0.38, 0.15, 0.02]},
+	{"min_wave": 4,  "odds": [0.65, 0.30, 0.05, 0.00]},
+	{"min_wave": 1,  "odds": [0.85, 0.15, 0.00, 0.00]},
+]
 
 var base_shikigami_ids: Array[String] = []
 var shikigami_by_id: Dictionary = {}  # String -> ShikigamiData
@@ -361,13 +364,31 @@ func get_map(map_id: String) -> MapData:
 	return maps_by_id["shrine_courtyard"]
 
 func get_summon_upgrade_cost(current_level: int) -> int:
-	if SUMMON_UPGRADE_COSTS.has(current_level):
-		return SUMMON_UPGRADE_COSTS[current_level]
-	return -1
+	var lv: int = maxi(1, current_level)
+	var d: int = lv - 1
+	return 35 + d * 25 + d * d * 5
 
-func get_tier_odds(summon_level: int) -> Array:
-	var lv: int = clampi(summon_level, 1, MAX_SUMMON_LEVEL)
-	return SUMMON_TIER_ODDS[lv]
+func get_barrier_damage_multiplier(summon_level: int) -> float:
+	return 1.0 + float(maxi(0, summon_level - 1)) * BARRIER_DAMAGE_BONUS_PER_LEVEL
+
+func get_tower_infuse_cost(current_infuse_level: int) -> int:
+	return INFUSE_BASE_COST + maxi(0, current_infuse_level) * INFUSE_STEP_COST
+
+func get_infuse_damage_multiplier(infuse_level: int) -> float:
+	return 1.0 + float(maxi(0, infuse_level)) * INFUSE_DAMAGE_BONUS_PER_LEVEL
+
+func get_spirit_reroll_cost(round_spirit_rerolls_used: int) -> int:
+	return SPIRIT_REROLL_BASE_COST + maxi(0, round_spirit_rerolls_used) * SPIRIT_REROLL_STEP_COST
+
+func get_wave_tier_odds(wave_number: int) -> Array:
+	var w: int = maxi(1, wave_number)
+	for bracket in WAVE_TIER_BRACKETS:
+		if w >= int(bracket["min_wave"]):
+			return bracket["odds"]
+	return WAVE_TIER_BRACKETS[WAVE_TIER_BRACKETS.size() - 1]["odds"]
+
+func get_tier_odds(wave_number: int) -> Array:
+	return get_wave_tier_odds(wave_number)
 
 # Base shikigami use their own Meta upgrade level; Great Yokai / Deities inherit
 # the rounded average Meta upgrade level of their recipe ingredients so late-game builds scale.

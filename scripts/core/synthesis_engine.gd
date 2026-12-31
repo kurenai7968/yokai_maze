@@ -56,11 +56,54 @@ static func get_same_round_merge_options(candidates: Array[TowerInstance]) -> Ar
 
 # Evaluates all unlocked cross-round recipes against permanent board towers
 # (plus an optional candidate being considered during PICK).
+# Recipe ingredients require tier >= minimum required tier.
+# Using a higher-tier material grants +1 bonus infuse level per tier above minimum,
+# plus preserves any existing infuse_level on consumed materials.
 # Returns:
 # {
-#   "craftable": Array[{"recipe": RecipeData, "matched_ids": Array[int], "primary_id": int}],
+#   "craftable": Array[{"recipe": RecipeData, "matched_ids": Array[int], "primary_id": int, "over_tier_bonus": int, "total_infuse_bonus": int}],
 #   "missing_one": Array[{"recipe": RecipeData, "matched_ids": Array[int], "missing_ingredient": Dictionary}]
 # }
+static func match_recipe_ingredients(pool: Array[TowerInstance], recipe: RecipeData) -> Dictionary:
+	# Sort ingredients by required tier descending so stricter slots match first
+	var ordered_ings: Array[Dictionary] = []
+	for ing in recipe.ingredients:
+		ordered_ings.append(ing)
+	ordered_ings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["tier"]) > int(b["tier"])
+	)
+
+	var used_ids: Array[int] = []
+	var missing_list: Array[Dictionary] = []
+	var over_tier_bonus: int = 0
+	var inherited_infuse: int = 0
+
+	for ing in ordered_ings:
+		var req_sid: String = ing["shikigami_id"]
+		var req_tier: int = int(ing["tier"])
+		# Prefer the lowest qualifying tier (and lowest infuse_level) to preserve stronger towers
+		var best_t: TowerInstance = null
+		for t in pool:
+			if used_ids.has(t.instance_id):
+				continue
+			if t.shikigami_id != req_sid or t.tier < req_tier:
+				continue
+			if best_t == null or t.tier < best_t.tier or (t.tier == best_t.tier and t.infuse_level < best_t.infuse_level):
+				best_t = t
+		if best_t != null:
+			used_ids.append(best_t.instance_id)
+			over_tier_bonus += maxi(0, best_t.tier - req_tier)
+			inherited_infuse += maxi(0, best_t.infuse_level)
+		else:
+			missing_list.append(ing)
+
+	return {
+		"matched_ids": used_ids,
+		"missing_list": missing_list,
+		"over_tier_bonus": over_tier_bonus,
+		"total_infuse_bonus": over_tier_bonus + inherited_infuse,
+	}
+
 static func evaluate_recipes(
 	board_towers: Array[TowerInstance],
 	recipes: Array[RecipeData],
@@ -80,29 +123,17 @@ static func evaluate_recipes(
 	for recipe in recipes:
 		if not unlocked_recipe_ids.has(recipe.id):
 			continue
-		var used_ids: Array[int] = []
-		var missing_list: Array[Dictionary] = []
-
-		for ing in recipe.ingredients:
-			var req_sid: String = ing["shikigami_id"]
-			var req_tier: int = int(ing["tier"])
-			var found_id: int = -1
-			for t in pool:
-				if used_ids.has(t.instance_id):
-					continue
-				if t.shikigami_id == req_sid and t.tier == req_tier:
-					found_id = t.instance_id
-					break
-			if found_id != -1:
-				used_ids.append(found_id)
-			else:
-				missing_list.append(ing)
+		var res := match_recipe_ingredients(pool, recipe)
+		var used_ids: Array[int] = res["matched_ids"]
+		var missing_list: Array[Dictionary] = res["missing_list"]
 
 		if missing_list.is_empty():
 			craftable.append({
 				"recipe": recipe,
 				"matched_ids": used_ids,
 				"primary_id": used_ids[0],
+				"over_tier_bonus": int(res["over_tier_bonus"]),
+				"total_infuse_bonus": int(res["total_infuse_bonus"]),
 			})
 		elif missing_list.size() == 1:
 			missing_one.append({

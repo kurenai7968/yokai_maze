@@ -5,19 +5,28 @@ signal closed
 signal meta_profile_changed
 
 var _profile: MetaProfile
+var _margin: MarginContainer
+var _card: PanelContainer
 var _content: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	_build_ui()
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
+
+func _apply_safe_area() -> void:
+	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
 
 func open(profile: MetaProfile) -> void:
 	_profile = profile
 	visible = true
 	refresh()
+	MobileUX.pop_in(_card, 0.16)
 
 func close_overlay() -> void:
+	MobileUX.haptic_tap()
 	visible = false
 	emit_signal("closed")
 
@@ -31,31 +40,35 @@ func _build_ui() -> void:
 	)
 	add_child(dim)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_margin)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(740, 560)
-	center.add_child(card)
+	_card = PanelContainer.new()
+	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
+	_margin.add_child(_card)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
-	card.add_child(root)
+	root.add_theme_constant_override("separation", 10)
+	_card.add_child(root)
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
 	root.add_child(hdr)
 
 	var title := Label.new()
 	title.text = "【陰陽神龕・局外養成】"
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
 
 	var btn_close := Button.new()
 	btn_close.text = "關閉 ×"
+	btn_close.custom_minimum_size = Vector2(96, 44)
 	btn_close.pressed.connect(close_overlay)
 	hdr.add_child(btn_close)
 

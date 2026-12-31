@@ -69,17 +69,27 @@ func _apply_safe_area_layout() -> void:
 	var right_i: float = float(insets["right"])
 	var bottom_i: float = float(insets["bottom"])
 	if board_view != null:
-		board_view.offset_left = left_i
-		board_view.offset_top = 46.0 + top_i
-		board_view.offset_right = -342.0 - right_i
-		board_view.offset_bottom = -bottom_i
+		# Full-bleed mobile battlefield: BoardView spans 100% of the screen,
+		# while reserving clean visual margins for top floating pills and bottom thumb dock.
+		board_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+		board_view.offset_left = 0.0
+		board_view.offset_top = 0.0
+		board_view.offset_right = 0.0
+		board_view.offset_bottom = 0.0
+		board_view.set_hud_margins(16.0 + left_i, 64.0 + top_i, 16.0 + right_i, 92.0 + bottom_i)
 	if hud != null:
 		hud.apply_safe_area_insets(left_i, top_i, right_i, bottom_i)
 
 func _start_fresh_run() -> void:
 	SaveManager.clear_run_snapshot()
-	var target_map := GameDatabase.get_map(SaveManager.pending_map_id)
-	controller.start_new_run(target_map, SaveManager.current_profile)
+	var mode: int = SaveManager.pending_run_mode
+	var target_map: MapData
+	if mode == Enums.RunMode.RANDOM:
+		target_map = MapGenerator.generate(SaveManager.pending_random_seed)
+		SaveManager.pending_random_seed = 0
+	else:
+		target_map = GameDatabase.get_map("shrine_courtyard")
+	controller.start_new_run(target_map, SaveManager.current_profile, 0, mode)
 
 func _on_wave_cleared(_wave_number: int) -> void:
 	# Persist updated map records and auto-save mid-run snapshot after every wave clear

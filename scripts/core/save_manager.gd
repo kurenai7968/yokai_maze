@@ -11,6 +11,8 @@ var current_profile: MetaProfile
 
 # Session launch parameters (used when navigating from MainMenu -> BattleScene)
 var pending_map_id: String = "shrine_courtyard"
+var pending_run_mode: int = Enums.RunMode.STANDARD
+var pending_random_seed: int = 0
 var resume_snapshot_requested: bool = false
 
 func _ready() -> void:
@@ -64,11 +66,15 @@ func get_snapshot_summary() -> Dictionary:
 	if snap.is_empty():
 		return {"exists": false}
 	var map_id := str(snap.get("map_id", "shrine_courtyard"))
-	var m := GameDatabase.get_map(map_id)
+	var map_name := str(snap.get("map_name", ""))
+	if map_name.is_empty():
+		var m := GameDatabase.get_map(map_id)
+		map_name = m.display_name if m != null else map_id
 	return {
 		"exists": true,
 		"map_id": map_id,
-		"map_name": m.display_name if m != null else map_id,
+		"map_name": map_name,
+		"run_mode": int(snap.get("run_mode", Enums.RunMode.STANDARD)),
 		"wave_number": int(snap.get("wave_number", 1)),
 		"endless_mode": bool(snap.get("endless_mode", false)),
 		"shrine_hp": int(snap.get("shrine_hp", 20)),

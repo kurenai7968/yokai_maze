@@ -18,10 +18,13 @@ static func simulate_run(map_id: String, profile: MetaProfile, run_seed: int, ma
 		var w_num: int = rc.wave_number
 		var hp_before: int = rc.shrine_hp
 
-		# Upgrade summon array conservatively if affordable (keep buffer early, push aggressively mid-game)
+		# Upgrade global barrier array or infuse top DPS tower as Spirit accumulates
 		var up_cost := GameDatabase.get_summon_upgrade_cost(rc.summon_level)
-		if up_cost >= 0 and rc.spirit >= up_cost and rc.summon_level < 6:
+		if up_cost >= 0 and rc.spirit >= up_cost and rc.summon_level < 10:
 			rc.upgrade_summon_array()
+		var mvps := rc.get_mvp_towers(1)
+		if not mvps.is_empty() and rc.can_infuse_tower(mvps[0].instance_id):
+			rc.infuse_tower(mvps[0].instance_id)
 
 		# 1. BUILD: place 4 candidates choosing cells that maximize path length + central coverage
 		var placed_ok: int = 0

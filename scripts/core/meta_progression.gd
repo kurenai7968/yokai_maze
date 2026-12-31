@@ -138,11 +138,18 @@ func set_equipped_talismans(ids: Array[String]) -> bool:
 	equipped_talismans = unique
 	return true
 
-static func calculate_run_reward(wave_reached: int, cleared: bool) -> int:
+static func calculate_run_reward(wave_reached: int, cleared: bool, multiplier: float = 1.0) -> int:
 	var base: int = maxi(0, wave_reached) * 8
 	if cleared:
 		base += 80
-	return base
+	return int(roundf(float(base) * maxf(1.0, multiplier)))
+
+func has_cleared_any() -> bool:
+	for mid in map_records.keys():
+		var rec = map_records[mid]
+		if typeof(rec) == TYPE_DICTIONARY and bool(rec.get("cleared", false)):
+			return true
+	return false
 
 func record_map_progress(map_id: String, reached_wave: int, cleared: bool) -> void:
 	if map_id.is_empty():

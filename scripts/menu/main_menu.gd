@@ -2,7 +2,7 @@ extends Control
 
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle_scene.tscn"
 
-var selected_map_id: String = "shrine_courtyard"
+var selected_run_mode: int = Enums.RunMode.STANDARD
 
 var _root_margin: MarginContainer
 var _lbl_magatama: Label
@@ -11,11 +11,9 @@ var _btn_sfx: Button
 var _btn_continue: Button
 var _lbl_talisman_hint: Label
 
-# Map Select Modal (opened when clicking "開始遊戲")
-var _map_modal: Control
-var _map_grid: GridContainer
-var _map_card_panels: Dictionary = {}  # map_id -> PanelContainer
-var _lbl_modal_selected: Label
+# Direct 3-mode selector (一般結界 / 隨機結界 / 無盡模式)
+var _mode_buttons: Dictionary = {}  # Enums.RunMode -> Button
+var _lbl_mode_info: Label
 
 var _meta_overlay: MetaShrineOverlay
 var _codex_overlay: CodexOverlay
@@ -24,8 +22,9 @@ func _ready() -> void:
 	GameDatabase.initialize_if_needed()
 	SaveManager.load_profile()
 	theme = SumiTheme.create_theme()
-	if not SaveManager.pending_map_id.is_empty() and GameDatabase.maps_by_id.has(SaveManager.pending_map_id):
-		selected_map_id = SaveManager.pending_map_id
+	selected_run_mode = SaveManager.pending_run_mode
+	if selected_run_mode == Enums.RunMode.ENDLESS and not _is_endless_unlocked():
+		selected_run_mode = Enums.RunMode.STANDARD
 	_build_ui()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -37,16 +36,18 @@ func _notification(what: int) -> void:
 			_codex_overlay.close_overlay()
 		elif _meta_overlay != null and _meta_overlay.visible:
 			_meta_overlay.close_overlay()
-		elif _map_modal != null and _map_modal.visible:
-			_map_modal.visible = false
 
 func _apply_safe_area() -> void:
-	SafeAreaHelper.apply_to_margin_container(_root_margin, get_viewport(), 36, 26, 36, 26)
+	SafeAreaHelper.apply_to_margin_container(_root_margin, get_viewport(), 22, 16, 22, 18)
+
+func _is_endless_unlocked() -> bool:
+	var prof := SaveManager.current_profile
+	return prof != null and prof.has_cleared_any()
 
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	# Full-screen Sumi-e Torii landscape backdrop (left scenic side stays unobstructed!)
+	# Full-bleed Sumi-e Torii landscape backdrop
 	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var menu_art := ArtRegistry.get_menu_bg() if ArtRegistry != null else null
@@ -64,65 +65,65 @@ func _build_ui() -> void:
 	add_child(_root_margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 14)
+	root.add_theme_constant_override("separation", 10)
 	_root_margin.add_child(root)
 
-	# Top status strip (compact, leaves Torii scenic backdrop breathing cleanly)
+	# Top floating status pills (currency left, audio pills right)
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 12)
+	top_row.add_theme_constant_override("separation", 10)
 	root.add_child(top_row)
+
+	var currency_pill := PanelContainer.new()
+	currency_pill.add_theme_stylebox_override("panel", SumiTheme.make_pill(SumiTheme.COL_GLASS_WASHI, SumiTheme.COL_INK_BORDER, 2, 14, 7))
+	top_row.add_child(currency_pill)
+
+	_lbl_magatama = Label.new()
+	_lbl_magatama.add_theme_font_size_override("font_size", 16)
+	_lbl_magatama.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.2))
+	currency_pill.add_child(_lbl_magatama)
 
 	var spacer_top := Control.new()
 	spacer_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(spacer_top)
 
-	var status_pill := PanelContainer.new()
-	status_pill.add_theme_stylebox_override("panel", SumiTheme.make_box(Color(0.976, 0.957, 0.918, 0.92), SumiTheme.COL_INK_BORDER, 2, 6, 8))
-	top_row.add_child(status_pill)
-
-	var status_hbox := HBoxContainer.new()
-	status_hbox.add_theme_constant_override("separation", 12)
-	status_pill.add_child(status_hbox)
-
-	_lbl_magatama = Label.new()
-	_lbl_magatama.add_theme_font_size_override("font_size", 15)
-	_lbl_magatama.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.18))
-	status_hbox.add_child(_lbl_magatama)
-
 	_btn_bgm = Button.new()
+	_btn_bgm.custom_minimum_size = Vector2(96, 44)
+	SumiTheme.style_pill_button(_btn_bgm)
 	_btn_bgm.pressed.connect(_toggle_bgm)
-	status_hbox.add_child(_btn_bgm)
+	top_row.add_child(_btn_bgm)
 
 	_btn_sfx = Button.new()
+	_btn_sfx.custom_minimum_size = Vector2(96, 44)
+	SumiTheme.style_pill_button(_btn_sfx)
 	_btn_sfx.pressed.connect(_toggle_sfx)
-	status_hbox.add_child(_btn_sfx)
+	top_row.add_child(_btn_sfx)
 
-	# Centered Title & Primary Action Scroll Card (centered cleanly over Sumi-e Torii backdrop)
+	# Centered Mobile Game Lobby Card (compact & thumb-friendly)
 	var center_hero := CenterContainer.new()
 	center_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(center_hero)
 
 	var menu_card := PanelContainer.new()
-	menu_card.custom_minimum_size = Vector2(460, 0)
-	menu_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(28.0, 0.92))
+	menu_card.custom_minimum_size = Vector2(520, 0)
+	menu_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.90))
 	center_hero.add_child(menu_card)
 
 	var menu_vbox := VBoxContainer.new()
-	menu_vbox.add_theme_constant_override("separation", 14)
+	menu_vbox.add_theme_constant_override("separation", 10)
 	menu_card.add_child(menu_vbox)
 
 	# Crest + Title
 	var brand_row := HBoxContainer.new()
 	brand_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	brand_row.add_theme_constant_override("separation", 12)
+	brand_row.add_theme_constant_override("separation", 14)
 	menu_vbox.add_child(brand_row)
 
 	var crest_tex := ArtRegistry.get_title_crest() if ArtRegistry != null else null
 	if crest_tex != null:
 		var crest := TextureRect.new()
 		crest.texture = crest_tex
-		crest.custom_minimum_size = Vector2(68, 68)
+		crest.custom_minimum_size = Vector2(66, 66)
 		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		brand_row.add_child(crest)
@@ -139,59 +140,87 @@ func _build_ui() -> void:
 
 	var lbl_sub := Label.new()
 	lbl_sub.text = "Yokai Maze ｜ 和紙水墨迷宮塔防"
+	lbl_sub.add_theme_font_size_override("font_size", 14)
 	lbl_sub.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	title_box.add_child(lbl_sub)
 
 	menu_vbox.add_child(HSeparator.new())
 
-	# 1. Start New Game -> opens Map Selection Scroll
+	# 3-Mode Direct Segmented Switcher (一般結界 / 隨機結界 / 無盡模式)
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	menu_vbox.add_child(mode_row)
+
+	for mode_id in [Enums.RunMode.STANDARD, Enums.RunMode.RANDOM, Enums.RunMode.ENDLESS]:
+		var b_mode := Button.new()
+		b_mode.custom_minimum_size = Vector2(0, 50)
+		b_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_mode.add_theme_font_size_override("font_size", 15)
+		b_mode.pressed.connect(func(): _select_mode(mode_id))
+		mode_row.add_child(b_mode)
+		_mode_buttons[mode_id] = b_mode
+
+	_lbl_mode_info = Label.new()
+	_lbl_mode_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_mode_info.add_theme_font_size_override("font_size", 14)
+	_lbl_mode_info.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
+	menu_vbox.add_child(_lbl_mode_info)
+
+	# 1. Start New Game directly in selected mode (no map modal)
 	var btn_start := Button.new()
 	btn_start.text = "開始遊戲"
 	btn_start.custom_minimum_size = Vector2(0, 54)
-	btn_start.add_theme_font_size_override("font_size", 18)
-	SumiTheme.style_accent_button(btn_start, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
-	btn_start.pressed.connect(_open_map_modal)
+	btn_start.add_theme_font_size_override("font_size", 20)
+	SumiTheme.style_accent_button(btn_start, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
+	btn_start.pressed.connect(_on_start_new_pressed)
 	menu_vbox.add_child(btn_start)
 
 	# 2. Continue Saved Run
 	_btn_continue = Button.new()
-	_btn_continue.custom_minimum_size = Vector2(0, 50)
+	_btn_continue.custom_minimum_size = Vector2(0, 48)
 	_btn_continue.add_theme_font_size_override("font_size", 16)
 	_btn_continue.pressed.connect(_on_continue_pressed)
 	menu_vbox.add_child(_btn_continue)
 
-	# 3. Unlock Yokai / Upgrade Abilities (Meta Shrine)
+	# 3. 2-Column Mobile Action Row: Meta Shrine & Codex
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 12)
+	menu_vbox.add_child(sub_row)
+
 	var btn_shrine := Button.new()
-	btn_shrine.text = "陰陽神龕（解放妖怪・強化能力）"
-	btn_shrine.custom_minimum_size = Vector2(0, 50)
-	btn_shrine.add_theme_font_size_override("font_size", 16)
-	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1))
+	btn_shrine.text = "陰陽神龕\n強化・解放"
+	btn_shrine.custom_minimum_size = Vector2(0, 58)
+	btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_shrine.add_theme_font_size_override("font_size", 15)
+	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 14)
 	btn_shrine.pressed.connect(func():
+		MobileUX.haptic_tap()
 		if SoundManager != null:
 			SoundManager.play("tap")
 		_meta_overlay.open(SaveManager.current_profile)
 	)
-	menu_vbox.add_child(btn_shrine)
+	sub_row.add_child(btn_shrine)
 
-	# Secondary: Shikigami & Recipe Codex
 	var btn_codex := Button.new()
-	btn_codex.text = "式神與結印圖鑑"
-	btn_codex.custom_minimum_size = Vector2(0, 42)
+	btn_codex.text = "百鬼圖鑑\n式神・結印"
+	btn_codex.custom_minimum_size = Vector2(0, 58)
+	btn_codex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_codex.add_theme_font_size_override("font_size", 15)
 	btn_codex.pressed.connect(func():
+		MobileUX.haptic_tap()
 		if SoundManager != null:
 			SoundManager.play("tap")
 		_codex_overlay.open(SaveManager.current_profile, null)
 	)
-	menu_vbox.add_child(btn_codex)
+	sub_row.add_child(btn_codex)
 
 	_lbl_talisman_hint = Label.new()
 	_lbl_talisman_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_talisman_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_talisman_hint.add_theme_font_size_override("font_size", 13)
 	_lbl_talisman_hint.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	menu_vbox.add_child(_lbl_talisman_hint)
-
-	# Build Map Select Modal + Shared Overlays
-	_build_map_modal()
 
 	_meta_overlay = MetaShrineOverlay.new()
 	_meta_overlay.meta_profile_changed.connect(func():
@@ -207,176 +236,81 @@ func _build_ui() -> void:
 	)
 	add_child(_codex_overlay)
 
-func _build_map_modal() -> void:
-	_map_modal = Control.new()
-	_map_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_map_modal.visible = false
-	add_child(_map_modal)
-
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.14, 0.12, 0.10, 0.56)
-	dim.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_map_modal.visible = false
-	)
-	_map_modal.add_child(dim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map_modal.add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(880, 580)
-	card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(26.0, 0.98))
-	center.add_child(card)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	card.add_child(vbox)
-
-	var hdr := HBoxContainer.new()
-	vbox.add_child(hdr)
-
-	var title := Label.new()
-	title.text = "【選擇結界地圖】"
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(title)
-
-	var btn_close := Button.new()
-	btn_close.text = "返回 ×"
-	btn_close.pressed.connect(func(): _map_modal.visible = false)
-	hdr.add_child(btn_close)
-
-	_map_grid = GridContainer.new()
-	_map_grid.columns = 2
-	_map_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map_grid.add_theme_constant_override("h_separation", 12)
-	_map_grid.add_theme_constant_override("v_separation", 12)
-	vbox.add_child(_map_grid)
-
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 12)
-	vbox.add_child(foot)
-
-	_lbl_modal_selected = Label.new()
-	_lbl_modal_selected.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(_lbl_modal_selected)
-
-	var btn_launch := Button.new()
-	btn_launch.text = "立即開啟結界"
-	btn_launch.custom_minimum_size = Vector2(200, 46)
-	btn_launch.add_theme_font_size_override("font_size", 16)
-	SumiTheme.style_accent_button(btn_launch, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
-	btn_launch.pressed.connect(_on_start_new_pressed)
-	foot.add_child(btn_launch)
-
-func _open_map_modal() -> void:
+func _select_mode(mode_id: int) -> void:
+	if mode_id == Enums.RunMode.ENDLESS and not _is_endless_unlocked():
+		MobileUX.haptic_error()
+		if SoundManager != null:
+			SoundManager.play("invalid")
+		return
+	selected_run_mode = mode_id
+	MobileUX.haptic_tap()
 	if SoundManager != null:
 		SoundManager.play("tap")
-	_rebuild_map_cards()
-	_map_modal.visible = true
+	_refresh_mode_selector()
 
-func _rebuild_map_cards() -> void:
-	for c in _map_grid.get_children():
-		c.queue_free()
-	_map_card_panels.clear()
-
+func _refresh_mode_selector() -> void:
 	var prof := SaveManager.current_profile
-	for m in GameDatabase.maps_ordered:
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_map_grid.add_child(card)
-		_map_card_panels[m.id] = card
+	var endless_ok := _is_endless_unlocked()
+	if selected_run_mode == Enums.RunMode.ENDLESS and not endless_ok:
+		selected_run_mode = Enums.RunMode.STANDARD
 
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 5)
-		card.add_child(vb)
+	for mode_id in [Enums.RunMode.STANDARD, Enums.RunMode.RANDOM, Enums.RunMode.ENDLESS]:
+		var btn: Button = _mode_buttons.get(mode_id)
+		if btn == null:
+			continue
+		var is_sel: bool = (mode_id == selected_run_mode)
+		match mode_id:
+			Enums.RunMode.STANDARD:
+				btn.text = "一般結界\n標準 ×1.0"
+				btn.disabled = false
+			Enums.RunMode.RANDOM:
+				btn.text = "隨機結界\n勾玉 ×1.25"
+				btn.disabled = false
+			Enums.RunMode.ENDLESS:
+				btn.text = "無盡模式\n突破20波" if endless_ok else "無盡模式\n通關後解鎖"
+				btn.disabled = not endless_ok
 
-		var hdr := HBoxContainer.new()
-		hdr.add_theme_constant_override("separation", 6)
-		vb.add_child(hdr)
+		if is_sel:
+			var accent := SumiTheme.COL_VERMILION
+			if mode_id == Enums.RunMode.RANDOM:
+				accent = SumiTheme.COL_GOLD
+			elif mode_id == Enums.RunMode.ENDLESS:
+				accent = SumiTheme.COL_INDIGO
+			SumiTheme.style_accent_button(btn, accent, accent.lightened(0.08), Color("#FAF6EE"), 12)
+		else:
+			btn.remove_theme_stylebox_override("normal")
+			btn.remove_theme_stylebox_override("hover")
+			btn.remove_theme_stylebox_override("pressed")
+			btn.remove_theme_color_override("font_color")
 
-		var name_lbl := Label.new()
-		name_lbl.text = "%s  %s" % [m.display_name, m.difficulty_stars()]
-		name_lbl.add_theme_font_size_override("font_size", 16)
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hdr.add_child(name_lbl)
-
-		# Clear / Endless Vermilion Stamp ("完" / "極")
-		var stamp_char := prof.get_map_stamp(m.id) if prof != null else ""
-		if not stamp_char.is_empty():
-			var stamp_box := PanelContainer.new()
-			var stamp_col := SumiTheme.COL_GOLD if stamp_char == "極" else SumiTheme.COL_VERMILION
-			stamp_box.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FAF6EE"), stamp_col, 2, 4, 3))
-			var st_lbl := Label.new()
-			st_lbl.text = stamp_char
-			st_lbl.add_theme_color_override("font_color", stamp_col)
-			stamp_box.add_child(st_lbl)
-			hdr.add_child(stamp_box)
-
-		var rec := prof.get_map_record(m.id) if prof != null else {"best_wave": 0, "cleared": false}
-		var best_w := int(rec["best_wave"])
-		var meta_lbl := Label.new()
-		meta_lbl.text = "%d鳥居・%d石 ｜ 最高:%s" % [
-			m.checkpoints.size(),
-			m.natural_obstacles.size(),
-			("W%d" % best_w) if best_w > 0 else "未挑戰",
-		]
-		meta_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
-		vb.add_child(meta_lbl)
-
-		var preview := MapPreview.new()
-		preview.custom_minimum_size = Vector2(0, 92)
-		preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		preview.set_map_data(m)
-		vb.add_child(preview)
-
-		var desc := Label.new()
-		desc.text = m.description
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
-		vb.add_child(desc)
-
-		var btn_sel := Button.new()
-		btn_sel.text = "選擇此結界"
-		btn_sel.pressed.connect(func():
-			selected_map_id = m.id
-			if SoundManager != null:
-				SoundManager.play("tap")
-			_update_map_selection_highlight()
-		)
-		vb.add_child(btn_sel)
-
-	_update_map_selection_highlight()
-
-func _update_map_selection_highlight() -> void:
-	for mid in _map_card_panels.keys():
-		var panel: PanelContainer = _map_card_panels[mid]
-		var is_sel: bool = (mid == selected_map_id)
-		panel.add_theme_stylebox_override(
-			"panel",
-			SumiTheme.make_box(
-				Color("#FDF9F0") if is_sel else Color("#F3ECE0"),
-				SumiTheme.COL_VERMILION if is_sel else SumiTheme.COL_INK_BORDER,
-				3 if is_sel else 1,
-				6,
-				8
-			)
-		)
-	var cur_map := GameDatabase.get_map(selected_map_id)
-	if cur_map != null and _lbl_modal_selected != null:
-		_lbl_modal_selected.text = "已選結界：%s（%s）" % [cur_map.display_name, cur_map.difficulty_stars()]
+	if _lbl_mode_info != null:
+		match selected_run_mode:
+			Enums.RunMode.STANDARD:
+				var rec := prof.get_map_record("shrine_courtyard") if prof != null else {"best_wave": 0, "cleared": false}
+				var best_w := int(rec["best_wave"])
+				var stamp := prof.get_map_stamp("shrine_courtyard") if prof != null else ""
+				var stamp_txt := "【%s】" % stamp if not stamp.is_empty() else ""
+				_lbl_mode_info.text = "古社幽庭・標準 20 波%s ｜ 最高：%s" % [
+					stamp_txt,
+					("W%d" % best_w) if best_w > 0 else "未挑戰",
+				]
+			Enums.RunMode.RANDOM:
+				var rec_r := prof.get_map_record("random") if prof != null else {"best_wave": 0, "cleared": false}
+				var best_r := int(rec_r["best_wave"])
+				_lbl_mode_info.text = "隨機鳥居與巨石（含種子碼）｜ 勾玉倍率 ×1.25 ｜ 最高：%s" % [
+					("W%d" % best_r) if best_r > 0 else "未挑戰",
+				]
+			Enums.RunMode.ENDLESS:
+				var rec_e := prof.get_map_record("endless") if prof != null else {"best_wave": 0, "cleared": false}
+				var best_e := int(rec_e["best_wave"])
+				_lbl_mode_info.text = "無盡挑戰・直通第 20 波以上突破極限 ｜ 最高：%s" % [
+					("W%d" % best_e) if best_e > 0 else "未挑戰",
+				]
 
 func _refresh_ui() -> void:
 	var prof := SaveManager.current_profile
 	if prof != null:
-		_lbl_magatama.text = "勾玉：%d ｜ 改命：%d次 ｜ 御守：%d/%d" % [
+		_lbl_magatama.text = "◇ 勾玉 %d  ｜  改命 %d  ｜  御守 %d/%d" % [
 			prof.magatama,
 			prof.get_max_rerolls(),
 			prof.equipped_talismans.size(),
@@ -386,8 +320,10 @@ func _refresh_ui() -> void:
 		for sid in prof.equipped_talismans:
 			var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
 			tal_names.append(sd.display_name if sd != null else sid)
-		var tal_txt := "、".join(tal_names) if not tal_names.is_empty() else "未裝備（可於陰陽神龕配置）"
-		_lbl_talisman_hint.text = "出戰祈願御守：%s" % tal_txt
+		var tal_txt := "、".join(tal_names) if not tal_names.is_empty() else "未裝備（可於神龕配置）"
+		_lbl_talisman_hint.text = "出戰御守：%s" % tal_txt
+
+	_refresh_mode_selector()
 
 	if SoundManager != null:
 		_btn_bgm.text = "音樂：關" if SoundManager.bgm_muted else "音樂：開"
@@ -395,16 +331,15 @@ func _refresh_ui() -> void:
 		SoundManager.set_combat_intensity(false)
 		SoundManager.ensure_bgm_playing()
 
-	# Continue Saved Run button (always visible per clean 3-button menu design)
 	var snap_info := SaveManager.get_snapshot_summary()
 	if bool(snap_info.get("exists", false)):
-		var w_txt := "第 %d 波%s" % [
+		var w_txt := "W%d%s" % [
 			int(snap_info["wave_number"]),
-			"(無盡)" if bool(snap_info["endless_mode"]) else "",
+			" 無盡" if bool(snap_info["endless_mode"]) else "",
 		]
 		_btn_continue.text = "繼續遊戲（%s・%s）" % [str(snap_info["map_name"]), w_txt]
 		_btn_continue.disabled = false
-		SumiTheme.style_accent_button(_btn_continue, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))
+		SumiTheme.style_accent_button(_btn_continue, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08), Color("#FAF6EE"), 14)
 	else:
 		_btn_continue.text = "繼續遊戲（尚無存檔進度）"
 		_btn_continue.disabled = true
@@ -414,6 +349,7 @@ func _refresh_ui() -> void:
 		_btn_continue.remove_theme_color_override("font_color")
 
 func _toggle_bgm() -> void:
+	MobileUX.haptic_tap()
 	if SoundManager == null:
 		return
 	var is_muted := SoundManager.toggle_bgm_mute()
@@ -423,6 +359,7 @@ func _toggle_bgm() -> void:
 	_refresh_ui()
 
 func _toggle_sfx() -> void:
+	MobileUX.haptic_tap()
 	if SoundManager == null:
 		return
 	var is_muted := SoundManager.toggle_mute()
@@ -432,15 +369,19 @@ func _toggle_sfx() -> void:
 	_refresh_ui()
 
 func _on_start_new_pressed() -> void:
+	MobileUX.haptic_confirm()
 	if SoundManager != null:
 		SoundManager.play("wave_start")
-	SaveManager.pending_map_id = selected_map_id
+	SaveManager.pending_map_id = "shrine_courtyard"
+	SaveManager.pending_run_mode = selected_run_mode
+	SaveManager.pending_random_seed = 0
 	SaveManager.resume_snapshot_requested = false
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
 func _on_continue_pressed() -> void:
 	if _btn_continue.disabled:
 		return
+	MobileUX.haptic_confirm()
 	if SoundManager != null:
 		SoundManager.play("keep")
 	SaveManager.resume_snapshot_requested = true

@@ -48,6 +48,10 @@ var _banner_max_ttl: float = 2.0
 var _cell_size: float = 44.0
 var _board_origin: Vector2 = Vector2.ZERO
 var _anim_time: float = 0.0
+var _hud_margin_left: float = 16.0
+var _hud_margin_top: float = 64.0
+var _hud_margin_right: float = 16.0
+var _hud_margin_bottom: float = 92.0
 
 func _ready() -> void:
 	clip_contents = true
@@ -86,18 +90,31 @@ func reset_view() -> void:
 	emit_signal("view_changed", zoom_level)
 	queue_redraw()
 
+func set_hud_margins(left_m: float, top_m: float, right_m: float, bottom_m: float) -> void:
+	_hud_margin_left = left_m
+	_hud_margin_top = top_m
+	_hud_margin_right = right_m
+	_hud_margin_bottom = bottom_m
+	_clamp_pan()
+	emit_signal("view_changed", zoom_level)
+	queue_redraw()
+
+func get_cell_global_rect(cell: Vector2i) -> Rect2:
+	_compute_layout()
+	var local_pos := _board_origin + Vector2(float(cell.x), float(cell.y)) * _cell_size
+	return Rect2(global_position + local_pos, Vector2(_cell_size, _cell_size))
+
 func _clamp_pan() -> void:
 	if controller == null or controller.map_data == null:
 		return
 	var g := controller.map_data.grid_size
-	var pad := 16.0
-	var avail_w: float = maxf(64.0, size.x - pad * 2.0)
-	var avail_h: float = maxf(64.0, size.y - pad * 2.0)
+	var avail_w: float = maxf(64.0, size.x - _hud_margin_left - _hud_margin_right)
+	var avail_h: float = maxf(64.0, size.y - _hud_margin_top - _hud_margin_bottom)
 	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
 	var scaled_w := base_cs * zoom_level * float(g.x)
 	var scaled_h := base_cs * zoom_level * float(g.y)
-	var max_x := maxf(0.0, (scaled_w - size.x) * 0.5 + 32.0)
-	var max_y := maxf(0.0, (scaled_h - size.y) * 0.5 + 32.0)
+	var max_x := maxf(0.0, (scaled_w - avail_w) * 0.5 + 36.0)
+	var max_y := maxf(0.0, (scaled_h - avail_h) * 0.5 + 36.0)
 	pan_offset.x = clampf(pan_offset.x, -max_x, max_x)
 	pan_offset.y = clampf(pan_offset.y, -max_y, max_y)
 
@@ -128,8 +145,11 @@ func confirm_pending_placement() -> bool:
 	if controller == null or pending_cell.x < 0:
 		return false
 	if not bool(pending_preview.get("valid", false)):
+		MobileUX.haptic_error()
 		return false
 	var placed := controller.place_candidate(pending_cell)
+	if placed != null:
+		MobileUX.haptic_confirm()
 	clear_pending()
 	return placed != null
 
@@ -184,9 +204,11 @@ func _on_cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: Stri
 		"max_ttl": dur,
 	})
 	if effect_kind == "synthesize":
+		MobileUX.haptic_heavy()
 		_trigger_shake(5.5, 0.28)
 		_show_center_banner("【結印・%s】" % label, "大妖怪降臨結界！", Color("#C43B2B"), 1.85)
 	elif effect_kind == "merge":
+		MobileUX.haptic_heavy()
 		_trigger_shake(3.2, 0.20)
 		_show_center_banner("【同回合直合・%s】" % label, "式神靈力昇華！", Color("#C6932B"), 1.35)
 
@@ -194,6 +216,7 @@ func _on_tower_attacked(tower_id: int) -> void:
 	_tower_attack_pulses[tower_id] = 0.22
 
 func _on_boss_incoming(wave_number: int, boss_name: String) -> void:
+	MobileUX.haptic_heavy()
 	_trigger_shake(4.5, 0.34)
 	_show_center_banner("【%s・降臨】" % boss_name, "第 %d 波首領襲來！" % wave_number, Color("#8E1F15"), 2.35)
 
@@ -219,6 +242,8 @@ func _process(delta: float) -> void:
 	if controller.phase == Enums.RunPhase.COMBAT:
 		controller.step_combat(delta)
 		needs_redraw = true
+	elif controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK:
+		controller.step_build_countdown(delta)
 
 	if not highlighted_recipe_tower_ids.is_empty():
 		needs_redraw = true
@@ -278,9 +303,8 @@ func _compute_layout() -> void:
 	if controller == null or controller.map_data == null:
 		return
 	var g := controller.map_data.grid_size
-	var pad := 16.0
-	var avail_w: float = maxf(64.0, size.x - pad * 2.0)
-	var avail_h: float = maxf(64.0, size.y - pad * 2.0)
+	var avail_w: float = maxf(64.0, size.x - _hud_margin_left - _hud_margin_right)
+	var avail_h: float = maxf(64.0, size.y - _hud_margin_top - _hud_margin_bottom)
 	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
 	_cell_size = base_cs * zoom_level
 	var total_w := _cell_size * float(g.x)
@@ -290,7 +314,9 @@ func _compute_layout() -> void:
 	if _shake_timer > 0.0:
 		var strength: float = _shake_intensity * (_shake_timer / maxf(0.01, _shake_max))
 		shake_off = Vector2(sin(_anim_time * 68.0), cos(_anim_time * 54.0)) * strength
-	_board_origin = Vector2((size.x - total_w) * 0.5, (size.y - total_h) * 0.5) + pan_offset + shake_off
+	var center_x := _hud_margin_left + (avail_w - total_w) * 0.5
+	var center_y := _hud_margin_top + (avail_h - total_h) * 0.5
+	_board_origin = Vector2(center_x, center_y) + pan_offset + shake_off
 
 func _grid_to_center(cell_pos: Vector2) -> Vector2:
 	return _board_origin + (cell_pos + Vector2(0.5, 0.5)) * _cell_size
@@ -370,6 +396,7 @@ func _gui_input(event: InputEvent) -> void:
 			pan_offset += delta_move
 			_clamp_pan()
 			_last_drag_pos = event.position
+			emit_signal("view_changed", zoom_level)
 			queue_redraw()
 
 func _handle_cell_tap(cell: Vector2i) -> void:
@@ -384,6 +411,7 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 	if existing_tower != null and not existing_tower.is_candidate:
 		clear_pending()
 		select_tower(existing_tower.instance_id)
+		MobileUX.haptic_tap()
 		if SoundManager != null:
 			SoundManager.play("tap")
 		return
@@ -396,8 +424,13 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 		else:
 			pending_cell = cell
 			pending_preview = controller.preview_place_candidate(cell)
+			var ok := bool(pending_preview.get("valid", false))
+			if ok:
+				MobileUX.haptic_tap()
+			else:
+				MobileUX.haptic_error()
 			if SoundManager != null:
-				SoundManager.play("tap" if bool(pending_preview.get("valid", false)) else "invalid")
+				SoundManager.play("tap" if ok else "invalid")
 			emit_signal("pending_cell_changed", pending_cell, pending_preview)
 			queue_redraw()
 	elif controller.phase == Enums.RunPhase.PICK:
@@ -686,6 +719,22 @@ func _draw_tower(t: TowerInstance, font: Font) -> void:
 		for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var pt := center + Vector2(cos(angle), sin(angle)) * (r + 1.5)
 			draw_circle(pt, 2.5, Color("#C6932B"))
+
+	# Infuse level badge (+N) in gold pill at top-right of tower
+	if t.infuse_level > 0:
+		var badge_pos := center + Vector2(r * 0.72, -r * 0.72)
+		var badge_r: float = maxf(9.0, _cell_size * 0.18)
+		draw_circle(badge_pos, badge_r, Color("#C6932B"))
+		draw_arc(badge_pos, badge_r, 0.0, TAU, 16, Color("#FAF6EE"), 1.5)
+		draw_string(
+			font,
+			badge_pos + Vector2(-badge_r, 4.0),
+			"+%d" % t.infuse_level,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			badge_r * 2.0,
+			11,
+			Color("#FAF6EE")
+		)
 
 	if t.is_candidate:
 		var rect := Rect2(_board_origin + Vector2(t.cell) * _cell_size, Vector2(_cell_size, _cell_size))
