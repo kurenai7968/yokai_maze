@@ -4,6 +4,8 @@ extends RefCounted
 # Lightweight mobile haptics & tactile UI animation helpers.
 # Safe to call on desktop/web/headless (automatically no-ops where unsupported).
 
+const _POP_TWEEN_META := "_mobile_ux_pop_tween"
+
 static func _is_mobile_runtime() -> bool:
 	if DisplayServer.get_name() == "headless":
 		return false
@@ -25,16 +27,49 @@ static func haptic_error() -> void:
 	if _is_mobile_runtime():
 		Input.vibrate_handheld(30, 0.75)
 
+static func _kill_pop_tween(node: Control) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if node.has_meta(_POP_TWEEN_META):
+		var prev = node.get_meta(_POP_TWEEN_META)
+		if prev is Tween:
+			var tw := prev as Tween
+			if tw.is_valid():
+				tw.kill()
+		node.remove_meta(_POP_TWEEN_META)
+
+static func restore_pop_visuals(node: Control) -> void:
+	_kill_pop_tween(node)
+	if node == null or not is_instance_valid(node):
+		return
+	node.modulate.a = 1.0
+	node.scale = Vector2.ONE
+
 static func pop_in(node: Control, duration: float = 0.16) -> void:
-	if node == null or not is_instance_valid(node) or DisplayServer.get_name() == "headless":
+	if node == null or not is_instance_valid(node):
+		return
+	_kill_pop_tween(node)
+	node.modulate.a = 1.0
+	node.scale = Vector2.ONE
+	if DisplayServer.get_name() == "headless":
 		return
 	node.modulate.a = 0.0
 	node.scale = Vector2(0.95, 0.95)
-	if node.size.x > 0.0 and node.size.y > 0.0:
-		node.pivot_offset = node.size * 0.5
+	var sz := node.size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		sz = node.get_combined_minimum_size()
+	if sz.x > 0.0 and sz.y > 0.0:
+		node.pivot_offset = sz * 0.5
 	var tw := node.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	node.set_meta(_POP_TWEEN_META, tw)
 	tw.tween_property(node, "modulate:a", 1.0, duration)
 	tw.tween_property(node, "scale", Vector2.ONE, duration)
+	tw.finished.connect(func():
+		if is_instance_valid(node) and node.has_meta(_POP_TWEEN_META) and node.get_meta(_POP_TWEEN_META) == tw:
+			node.remove_meta(_POP_TWEEN_META)
+			node.modulate.a = 1.0
+			node.scale = Vector2.ONE
+	)
 
 static func fade_in(node: Control, duration: float = 0.14) -> void:
 	if node == null or not is_instance_valid(node) or DisplayServer.get_name() == "headless":

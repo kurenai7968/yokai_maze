@@ -76,7 +76,7 @@ func _apply_safe_area_layout() -> void:
 		board_view.offset_top = 0.0
 		board_view.offset_right = 0.0
 		board_view.offset_bottom = 0.0
-		board_view.set_hud_margins(16.0 + left_i, 64.0 + top_i, 16.0 + right_i, 92.0 + bottom_i)
+		board_view.set_hud_margins(16.0 + left_i, 64.0 + top_i, MinimalHUD.RECIPE_PANEL_WIDTH + 22.0 + right_i, 92.0 + bottom_i)
 	if hud != null:
 		hud.apply_safe_area_insets(left_i, top_i, right_i, bottom_i)
 

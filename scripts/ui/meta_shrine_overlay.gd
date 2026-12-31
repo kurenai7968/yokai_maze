@@ -7,6 +7,7 @@ signal meta_profile_changed
 var _profile: MetaProfile
 var _margin: MarginContainer
 var _card: PanelContainer
+var _scroll: ScrollContainer
 var _content: VBoxContainer
 
 func _ready() -> void:
@@ -18,17 +19,41 @@ func _ready() -> void:
 
 func _apply_safe_area() -> void:
 	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
+	_apply_card_size()
+
+func _apply_card_size() -> void:
+	if _card == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var insets := SafeAreaHelper.get_viewport_insets(get_viewport())
+	var avail_w: float = maxf(280.0, vp.x - float(insets["left"]) - float(insets["right"]) - 56.0)
+	var avail_h: float = maxf(240.0, vp.y - float(insets["top"]) - float(insets["bottom"]) - 36.0)
+	var w: float = minf(minf(vp.x * 0.86, 920.0), avail_w)
+	var h: float = minf(minf(vp.y * 0.84, 580.0), avail_h)
+	_card.custom_minimum_size = Vector2(w, h)
 
 func open(profile: MetaProfile) -> void:
-	_profile = profile
+	GameDatabase.initialize_if_needed()
+	_profile = profile if profile != null else SaveManager.current_profile
+	_apply_card_size()
 	visible = true
 	refresh()
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
 	MobileUX.pop_in(_card, 0.16)
 
 func close_overlay() -> void:
 	MobileUX.haptic_tap()
+	MobileUX.restore_pop_visuals(_card)
 	visible = false
 	emit_signal("closed")
+
+func _clear_vbox(box: VBoxContainer) -> void:
+	if box == null:
+		return
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
 
 func _build_ui() -> void:
 	var dim := ColorRect.new()
@@ -45,13 +70,22 @@ func _build_ui() -> void:
 	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_margin)
 
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_margin.add_child(center)
+
 	_card = PanelContainer.new()
-	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
-	_margin.add_child(_card)
+	center.add_child(_card)
+	_apply_card_size()
 
 	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 10)
 	_card.add_child(root)
 
@@ -72,18 +106,22 @@ func _build_ui() -> void:
 	btn_close.pressed.connect(close_overlay)
 	hdr.add_child(btn_close)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_scroll)
 
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 8)
-	scroll.add_child(_content)
+	_scroll.add_child(_content)
 
 func refresh() -> void:
-	for c in _content.get_children():
-		c.queue_free()
+	_clear_vbox(_content)
+	GameDatabase.initialize_if_needed()
+	if _profile == null:
+		_profile = SaveManager.current_profile
 	if _profile == null:
 		return
 	var prof := _profile

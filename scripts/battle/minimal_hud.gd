@@ -6,6 +6,8 @@ signal request_continue_endless
 signal request_return_menu
 signal meta_profile_changed
 
+const RECIPE_PANEL_WIDTH: float = 224.0
+
 var controller: RunController
 var board_view: BoardView
 
@@ -50,7 +52,6 @@ var _action_dock: PanelContainer
 var btn_upgrade_summon: Button
 var btn_skip_wave: Button
 var btn_remove_lantern: Button
-var btn_recipe_drawer: Button
 var btn_clear_hl: Button
 var btn_recenter: Button
 var btn_endless: Button
@@ -74,8 +75,9 @@ var btn_insp_craft: Button
 var _insp_craft_recipe_id: String = ""
 var _insp_tower_id: int = -1
 
-# Recipe Quick-Drawer (slides above bottom dock)
-var _recipe_drawer: PanelContainer
+# Persistent right-side recipe panel
+var _recipe_panel: PanelContainer
+var _recipe_scroll: ScrollContainer
 var _box_recipes: VBoxContainer
 
 # Settings / Pause Modal Sheet (hides audio, shrine, restart, menu, combat log, debug)
@@ -99,6 +101,7 @@ var _active_highlight_recipe_id: String = ""
 var _combat_ui_tick: float = 0.0
 var _countdown_ui_tick: float = 0.0
 var _last_shown_countdown_sec: int = -1
+var _paused_by_modal: bool = false
 
 func _ready() -> void:
 	theme = SumiTheme.create_theme()
@@ -159,6 +162,7 @@ func _build_ui() -> void:
 	_build_center_banners()
 	_build_place_bubble()
 	_build_bottom_thumb_dock()
+	_build_recipe_panel()
 	_build_settings_modal()
 	_build_debug_panel()
 
@@ -174,6 +178,7 @@ func _build_ui() -> void:
 		emit_signal("meta_profile_changed")
 		refresh_ui()
 	)
+	meta_overlay.closed.connect(_on_battle_modal_closed)
 	add_child(meta_overlay)
 
 	codex_overlay = CodexOverlay.new()
@@ -182,6 +187,7 @@ func _build_ui() -> void:
 		refresh_ui()
 	)
 	codex_overlay.highlight_recipe_requested.connect(_on_highlight_recipe_requested)
+	codex_overlay.closed.connect(_on_battle_modal_closed)
 	add_child(codex_overlay)
 
 func _build_top_floating_hud() -> void:
@@ -398,56 +404,6 @@ func _build_bottom_thumb_dock() -> void:
 	_bottom_host.add_theme_constant_override("separation", 8)
 	add_child(_bottom_host)
 
-	# 1. Recipe Quick-Drawer (floats cleanly above bottom dock when toggled)
-	var rec_center := CenterContainer.new()
-	rec_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bottom_host.add_child(rec_center)
-
-	_recipe_drawer = PanelContainer.new()
-	_recipe_drawer.custom_minimum_size = Vector2(560, 0)
-	_recipe_drawer.add_theme_stylebox_override("panel", SumiTheme.make_card(SumiTheme.COL_GLASS_WASHI, SumiTheme.COL_VERMILION, 2, 16, 12, 10))
-	_recipe_drawer.visible = false
-	rec_center.add_child(_recipe_drawer)
-
-	var rec_v := VBoxContainer.new()
-	rec_v.add_theme_constant_override("separation", 8)
-	_recipe_drawer.add_child(rec_v)
-
-	var rec_hdr := HBoxContainer.new()
-	rec_v.add_child(rec_hdr)
-
-	var rec_title := Label.new()
-	rec_title.text = "【百鬼結印・臨場合成】"
-	rec_title.add_theme_font_size_override("font_size", 16)
-	rec_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	rec_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rec_hdr.add_child(rec_title)
-
-	btn_clear_hl = Button.new()
-	btn_clear_hl.text = "取消標示"
-	btn_clear_hl.custom_minimum_size = Vector2(88, 36)
-	btn_clear_hl.visible = false
-	btn_clear_hl.pressed.connect(_clear_recipe_highlight)
-	rec_hdr.add_child(btn_clear_hl)
-
-	var btn_rec_close := Button.new()
-	btn_rec_close.text = "收起 ▼"
-	btn_rec_close.custom_minimum_size = Vector2(78, 36)
-	btn_rec_close.pressed.connect(func():
-		MobileUX.haptic_tap()
-		_recipe_drawer.visible = false
-	)
-	rec_hdr.add_child(btn_rec_close)
-
-	var rec_scroll := ScrollContainer.new()
-	rec_scroll.custom_minimum_size = Vector2(0, 140)
-	rec_v.add_child(rec_scroll)
-
-	_box_recipes = VBoxContainer.new()
-	_box_recipes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_box_recipes.add_theme_constant_override("separation", 6)
-	rec_scroll.add_child(_box_recipes)
-
 	# 2. Tower Inspector Bottom Sheet (compact horizontal card)
 	var insp_center := CenterContainer.new()
 	insp_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -532,17 +488,6 @@ func _build_bottom_thumb_dock() -> void:
 			refresh_ui()
 	)
 	act_row.add_child(btn_remove_lantern)
-
-	btn_recipe_drawer = Button.new()
-	btn_recipe_drawer.text = "結印 ▲"
-	btn_recipe_drawer.custom_minimum_size = Vector2(124, 46)
-	btn_recipe_drawer.pressed.connect(func():
-		MobileUX.haptic_tap()
-		_recipe_drawer.visible = not _recipe_drawer.visible
-		if _recipe_drawer.visible:
-			MobileUX.pop_in(_recipe_drawer, 0.14)
-	)
-	act_row.add_child(btn_recipe_drawer)
 
 	btn_recenter = Button.new()
 	btn_recenter.text = "置中"
@@ -662,6 +607,55 @@ func _build_inspector_card(parent: Control) -> void:
 	)
 	btn_col.add_child(b_x)
 
+func _build_recipe_panel() -> void:
+	_recipe_panel = PanelContainer.new()
+	_recipe_panel.anchor_left = 1.0
+	_recipe_panel.anchor_right = 1.0
+	_recipe_panel.anchor_top = 0.0
+	_recipe_panel.anchor_bottom = 1.0
+	_recipe_panel.offset_left = -(RECIPE_PANEL_WIDTH + 10.0)
+	_recipe_panel.offset_right = -10.0
+	_recipe_panel.offset_top = 64.0
+	_recipe_panel.offset_bottom = -100.0
+	_recipe_panel.add_theme_stylebox_override("panel", SumiTheme.make_card(SumiTheme.COL_GLASS_WASHI, SumiTheme.COL_VERMILION, 2, 14, 10, 8))
+	add_child(_recipe_panel)
+
+	var rec_v := VBoxContainer.new()
+	rec_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rec_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rec_v.add_theme_constant_override("separation", 8)
+	_recipe_panel.add_child(rec_v)
+
+	var rec_hdr := HBoxContainer.new()
+	rec_hdr.add_theme_constant_override("separation", 6)
+	rec_v.add_child(rec_hdr)
+
+	var rec_title := Label.new()
+	rec_title.text = "【百鬼結印】"
+	rec_title.add_theme_font_size_override("font_size", 15)
+	rec_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	rec_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rec_hdr.add_child(rec_title)
+
+	btn_clear_hl = Button.new()
+	btn_clear_hl.text = "取消標示"
+	btn_clear_hl.custom_minimum_size = Vector2(78, 34)
+	btn_clear_hl.add_theme_font_size_override("font_size", 13)
+	btn_clear_hl.visible = false
+	btn_clear_hl.pressed.connect(_clear_recipe_highlight)
+	rec_hdr.add_child(btn_clear_hl)
+
+	_recipe_scroll = ScrollContainer.new()
+	_recipe_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_recipe_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_recipe_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rec_v.add_child(_recipe_scroll)
+
+	_box_recipes = VBoxContainer.new()
+	_box_recipes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box_recipes.add_theme_constant_override("separation", 6)
+	_recipe_scroll.add_child(_box_recipes)
+
 func _build_settings_modal() -> void:
 	_settings_modal = Control.new()
 	_settings_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -744,8 +738,10 @@ func _build_settings_modal() -> void:
 	b_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	SumiTheme.style_accent_button(b_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1))
 	b_shrine.pressed.connect(func():
-		_close_settings_modal()
+		_pause_for_modals()
 		_open_meta_shrine()
+		_settings_modal.visible = false
+		_sync_modal_pause()
 	)
 	ov_row.add_child(b_shrine)
 
@@ -754,8 +750,10 @@ func _build_settings_modal() -> void:
 	b_cod.custom_minimum_size = Vector2(0, 48)
 	b_cod.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_cod.pressed.connect(func():
-		_close_settings_modal()
+		_pause_for_modals()
 		_open_codex()
+		_settings_modal.visible = false
+		_sync_modal_pause()
 	)
 	ov_row.add_child(b_cod)
 
@@ -917,8 +915,13 @@ func apply_safe_area_insets(left_i: float, top_i: float, right_i: float, bottom_
 		_banner_stack.offset_top = 64.0 + top_i
 	if _bottom_host != null:
 		_bottom_host.offset_left = 14.0 + left_i
-		_bottom_host.offset_right = -14.0 - right_i
+		_bottom_host.offset_right = -14.0 - right_i - RECIPE_PANEL_WIDTH - 8.0
 		_bottom_host.offset_bottom = -10.0 - bottom_i
+	if _recipe_panel != null:
+		_recipe_panel.offset_left = -(RECIPE_PANEL_WIDTH + 10.0 + right_i)
+		_recipe_panel.offset_right = -10.0 - right_i
+		_recipe_panel.offset_top = 64.0 + top_i
+		_recipe_panel.offset_bottom = -100.0 - bottom_i
 	if debug_panel != null:
 		debug_panel.position = Vector2(16.0 + left_i, 68.0 + top_i)
 	_reposition_place_bubble()
@@ -933,9 +936,6 @@ func close_top_overlay_if_any() -> bool:
 	if _settings_modal != null and _settings_modal.visible:
 		_close_settings_modal()
 		return true
-	if _recipe_drawer != null and _recipe_drawer.visible:
-		_recipe_drawer.visible = false
-		return true
 	if debug_panel != null and debug_panel.visible:
 		debug_panel.visible = false
 		return true
@@ -944,24 +944,59 @@ func close_top_overlay_if_any() -> bool:
 		return true
 	return false
 
+func _is_pause_modal_open() -> bool:
+	if _settings_modal != null and _settings_modal.visible:
+		return true
+	if meta_overlay != null and meta_overlay.visible:
+		return true
+	if codex_overlay != null and codex_overlay.visible:
+		return true
+	return false
+
+func _pause_for_modals() -> void:
+	if controller == null:
+		return
+	if not controller.is_paused:
+		_paused_by_modal = true
+		controller.set_paused(true)
+
+func _sync_modal_pause() -> void:
+	if _is_pause_modal_open():
+		return
+	if _paused_by_modal and controller != null:
+		_paused_by_modal = false
+		controller.set_paused(false)
+
+func _on_battle_modal_closed() -> void:
+	_sync_modal_pause()
+
 func _open_settings_modal() -> void:
 	MobileUX.haptic_tap()
 	if SoundManager != null:
 		SoundManager.play("tap")
+	_pause_for_modals()
 	_settings_modal.visible = true
 	MobileUX.pop_in(_settings_card, 0.14)
 
 func _close_settings_modal() -> void:
 	MobileUX.haptic_tap()
+	MobileUX.restore_pop_visuals(_settings_card)
 	_settings_modal.visible = false
+	_sync_modal_pause()
 
 func _open_meta_shrine() -> void:
+	_pause_for_modals()
 	if controller != null and controller.meta_profile != null:
 		meta_overlay.open(controller.meta_profile)
+	else:
+		meta_overlay.open(SaveManager.current_profile)
 
 func _open_codex() -> void:
+	_pause_for_modals()
 	if controller != null and controller.meta_profile != null:
 		codex_overlay.open(controller.meta_profile, controller)
+	else:
+		codex_overlay.open(SaveManager.current_profile, controller)
 
 func _toggle_bgm() -> void:
 	MobileUX.haptic_tap()
@@ -1097,7 +1132,8 @@ func _reposition_place_bubble() -> void:
 	var cell_rect := board_view.get_cell_global_rect(_pending_cell)
 	var b_size := place_bubble.get_combined_minimum_size()
 	var vp := get_viewport_rect().size
-	var x: float = clampf(cell_rect.get_center().x - b_size.x * 0.5, 12.0 + _safe_left, vp.x - b_size.x - 12.0 - _safe_right)
+	var right_limit: float = vp.x - b_size.x - 12.0 - _safe_right - RECIPE_PANEL_WIDTH - 10.0
+	var x: float = clampf(cell_rect.get_center().x - b_size.x * 0.5, 12.0 + _safe_left, right_limit)
 	# Prefer floating cleanly above the tapped cell; flip below if near the top HUD
 	var y: float = cell_rect.position.y - b_size.y - 10.0
 	if y < 66.0 + _safe_top:
@@ -1295,14 +1331,15 @@ func refresh_ui() -> void:
 	# Build PICK phase Q-Chibi card dock
 	_rebuild_pick_cards(cands)
 
-	# Build Recipe Quick-Drawer & update glowing badge button
-	_rebuild_recipe_drawer()
+	# Refresh the persistent right-side recipe panel
+	_rebuild_recipe_panel()
 
 	_refresh_inspector_card()
 	_sync_bottom_dock_visibility()
 
 func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 	for c in _pick_cards_row.get_children():
+		_pick_cards_row.remove_child(c)
 		c.queue_free()
 	if controller == null or controller.phase != Enums.RunPhase.PICK:
 		return
@@ -1415,83 +1452,132 @@ func _make_shikigami_card_button(sd: ShikigamiData, tier: int, sub_label: String
 
 	return btn
 
-func _rebuild_recipe_drawer() -> void:
+func _clear_recipe_list() -> void:
+	if _box_recipes == null:
+		return
 	for c in _box_recipes.get_children():
+		_box_recipes.remove_child(c)
 		c.queue_free()
-	var eval := controller.evaluate_current_recipes()
-	var craft_n: int = eval["craftable"].size()
-	var miss_n: int = eval["missing_one"].size()
 
-	if craft_n > 0:
-		btn_recipe_drawer.text = "★ 可結印 (%d)" % craft_n
-		SumiTheme.style_accent_button(btn_recipe_drawer, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
-	elif miss_n > 0:
-		btn_recipe_drawer.text = "結印差一 (%d)" % miss_n
-		SumiTheme.style_accent_button(btn_recipe_drawer, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))
-	else:
-		btn_recipe_drawer.text = "結印配方"
-		btn_recipe_drawer.remove_theme_stylebox_override("normal")
-		btn_recipe_drawer.remove_theme_stylebox_override("hover")
-		btn_recipe_drawer.remove_theme_stylebox_override("pressed")
-		btn_recipe_drawer.remove_theme_color_override("font_color")
+func _recipe_ingredient_status(recipe: RecipeData) -> String:
+	var matched_ids: Array[int] = []
+	if controller != null:
+		matched_ids = controller.get_recipe_matching_tower_ids(recipe.id)
+	var used_check: Array[int] = []
+	var parts: PackedStringArray = []
+	for ing in recipe.ingredients:
+		var sid: String = ing["shikigami_id"]
+		var tier: int = int(ing["tier"])
+		var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
+		var sname := sd.display_name if sd != null else sid
+		var has_it := false
+		if controller != null:
+			for tid in matched_ids:
+				if used_check.has(tid):
+					continue
+				var tw := controller.get_tower_by_id(tid)
+				if tw != null and tw.shikigami_id == sid and tw.tier >= tier:
+					has_it = true
+					used_check.append(tid)
+					break
+		var mark := "✓" if has_it else "○"
+		parts.append("%s%s" % [mark, sname])
+	return " ".join(parts)
+
+func _rebuild_recipe_panel() -> void:
+	_clear_recipe_list()
+	if controller == null:
+		return
+	var eval := controller.evaluate_current_recipes()
+	var shown_ids: Dictionary = {}
 
 	for entry in eval["craftable"]:
 		var r: RecipeData = entry["recipe"]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		_box_recipes.add_child(row)
+		shown_ids[r.id] = true
+		var card := VBoxContainer.new()
+		card.add_theme_constant_override("separation", 4)
+		_box_recipes.add_child(card)
 
 		var bonus_lv: int = int(entry.get("total_infuse_bonus", 0))
 		var b := Button.new()
 		b.text = (
-			"★ 立即結印：%s（附注靈+%d）" % [r.display_name, bonus_lv]
+			"★ 結印 %s（+%d）" % [r.display_name, bonus_lv]
 			if bonus_lv > 0
-			else "★ 立即結印：%s" % r.display_name
+			else "★ 結印 %s" % r.display_name
 		)
-		b.custom_minimum_size = Vector2(0, 46)
+		b.custom_minimum_size = Vector2(0, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		SumiTheme.style_accent_button(b, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 		b.pressed.connect(func():
 			MobileUX.haptic_heavy()
 			controller.synthesize_recipe(r.id)
-			_recipe_drawer.visible = false
 		)
-		row.add_child(b)
+		card.add_child(b)
 
 		var b_hl := Button.new()
 		b_hl.text = "定位"
-		b_hl.custom_minimum_size = Vector2(72, 46)
+		b_hl.custom_minimum_size = Vector2(0, 34)
+		b_hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_hl.add_theme_font_size_override("font_size", 13)
 		var ids: Array[int] = []
 		for tid in entry["matched_ids"]:
 			ids.append(int(tid))
 		b_hl.pressed.connect(func():
 			MobileUX.haptic_tap()
 			_on_highlight_recipe_requested(r.id, ids)
-			_recipe_drawer.visible = false
 		)
-		row.add_child(b_hl)
+		card.add_child(b_hl)
 
 	for entry in eval["missing_one"]:
 		var r: RecipeData = entry["recipe"]
+		shown_ids[r.id] = true
 		var miss: Dictionary = entry["missing_ingredient"]
 		var m_sd: ShikigamiData = GameDatabase.shikigami_by_id[miss["shikigami_id"]]
 		var b_m := Button.new()
-		b_m.text = "○ %s（差：%s・%s+）— 點擊定位場上素材" % [r.display_name, m_sd.display_name, Enums.tier_name(int(miss["tier"]))]
-		b_m.custom_minimum_size = Vector2(0, 44)
+		b_m.text = "○ %s\n差：%s・%s+" % [r.display_name, m_sd.display_name, Enums.tier_name(int(miss["tier"]))]
+		b_m.custom_minimum_size = Vector2(0, 52)
 		b_m.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b_m.add_theme_font_size_override("font_size", 13)
+		b_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var ids: Array[int] = []
 		for tid in entry["matched_ids"]:
 			ids.append(int(tid))
 		b_m.pressed.connect(func():
 			MobileUX.haptic_tap()
 			_on_highlight_recipe_requested(r.id, ids)
-			_recipe_drawer.visible = false
 		)
 		_box_recipes.add_child(b_m)
 
-	if craft_n == 0 and miss_n == 0:
+	var unlocked: Array[String] = (
+		controller.meta_profile.unlocked_recipes
+		if controller.meta_profile != null
+		else GameDatabase.get_default_unlocked_recipe_ids()
+	)
+	for recipe in GameDatabase.recipes_ordered:
+		if shown_ids.has(recipe.id):
+			continue
+		if not unlocked.has(recipe.id):
+			continue
+		var rest_recipe: RecipeData = recipe
+		var b_rest := Button.new()
+		b_rest.text = "%s\n%s" % [rest_recipe.display_name, _recipe_ingredient_status(rest_recipe)]
+		b_rest.custom_minimum_size = Vector2(0, 52)
+		b_rest.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b_rest.add_theme_font_size_override("font_size", 12)
+		b_rest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var rest_ids: Array[int] = controller.get_recipe_matching_tower_ids(rest_recipe.id)
+		b_rest.pressed.connect(func():
+			MobileUX.haptic_tap()
+			_on_highlight_recipe_requested(rest_recipe.id, rest_ids)
+		)
+		_box_recipes.add_child(b_rest)
+
+	if _box_recipes.get_child_count() == 0:
 		var empty_lbl := Label.new()
-		empty_lbl.text = "尚無可結印或差一隻的大妖怪配方（可點右上「圖鑑」查看全配方）"
+		empty_lbl.text = "尚無已解鎖配方（可點右上「圖鑑」查看）"
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.add_theme_font_size_override("font_size", 13)
 		empty_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 		_box_recipes.add_child(empty_lbl)

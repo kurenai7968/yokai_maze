@@ -11,9 +11,13 @@ var _btn_sfx: Button
 var _btn_continue: Button
 var _lbl_talisman_hint: Label
 
-# Direct 3-mode selector (一般結界 / 隨機結界 / 無盡模式)
+# Direct 3-mode selector (一般結界 / 隨機結界 / 無盡模式) lives on Page 2
 var _mode_buttons: Dictionary = {}  # Enums.RunMode -> Button
 var _lbl_mode_info: Label
+
+var _lobby_page: Control
+var _mode_page: Control
+var _on_mode_page: bool = false
 
 var _meta_overlay: MetaShrineOverlay
 var _codex_overlay: CodexOverlay
@@ -28,6 +32,7 @@ func _ready() -> void:
 	_build_ui()
 	_apply_safe_area()
 	get_viewport().size_changed.connect(_apply_safe_area)
+	_show_lobby_page()
 	_refresh_ui()
 
 func _notification(what: int) -> void:
@@ -36,9 +41,21 @@ func _notification(what: int) -> void:
 			_codex_overlay.close_overlay()
 		elif _meta_overlay != null and _meta_overlay.visible:
 			_meta_overlay.close_overlay()
+		elif _on_mode_page:
+			_show_lobby_page()
 
 func _apply_safe_area() -> void:
 	SafeAreaHelper.apply_to_margin_container(_root_margin, get_viewport(), 22, 16, 22, 18)
+	_fit_menu_cards()
+
+func _fit_menu_cards() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var card_w: float = minf(vp.x * 0.86, 520.0)
+	card_w = maxf(card_w, 280.0)
+	if _lobby_page != null:
+		_lobby_page.custom_minimum_size = Vector2(card_w, 0)
+	if _mode_page != null:
+		_mode_page.custom_minimum_size = Vector2(card_w, 0)
 
 func _is_endless_unlocked() -> bool:
 	var prof := SaveManager.current_profile
@@ -98,22 +115,41 @@ func _build_ui() -> void:
 	_btn_sfx.pressed.connect(_toggle_sfx)
 	top_row.add_child(_btn_sfx)
 
-	# Centered Mobile Game Lobby Card (compact & thumb-friendly)
 	var center_hero := CenterContainer.new()
 	center_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(center_hero)
 
+	_lobby_page = _build_lobby_card()
+	center_hero.add_child(_lobby_page)
+
+	_mode_page = _build_mode_card()
+	_mode_page.visible = false
+	center_hero.add_child(_mode_page)
+
+	_meta_overlay = MetaShrineOverlay.new()
+	_meta_overlay.meta_profile_changed.connect(func():
+		SaveManager.save_profile()
+		_refresh_ui()
+	)
+	add_child(_meta_overlay)
+
+	_codex_overlay = CodexOverlay.new()
+	_codex_overlay.meta_profile_changed.connect(func():
+		SaveManager.save_profile()
+		_refresh_ui()
+	)
+	add_child(_codex_overlay)
+
+func _build_lobby_card() -> PanelContainer:
 	var menu_card := PanelContainer.new()
 	menu_card.custom_minimum_size = Vector2(520, 0)
 	menu_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.90))
-	center_hero.add_child(menu_card)
 
 	var menu_vbox := VBoxContainer.new()
 	menu_vbox.add_theme_constant_override("separation", 10)
 	menu_card.add_child(menu_vbox)
 
-	# Crest + Title
 	var brand_row := HBoxContainer.new()
 	brand_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	brand_row.add_theme_constant_override("separation", 14)
@@ -146,44 +182,20 @@ func _build_ui() -> void:
 
 	menu_vbox.add_child(HSeparator.new())
 
-	# 3-Mode Direct Segmented Switcher (一般結界 / 隨機結界 / 無盡模式)
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 8)
-	menu_vbox.add_child(mode_row)
-
-	for mode_id in [Enums.RunMode.STANDARD, Enums.RunMode.RANDOM, Enums.RunMode.ENDLESS]:
-		var b_mode := Button.new()
-		b_mode.custom_minimum_size = Vector2(0, 50)
-		b_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_mode.add_theme_font_size_override("font_size", 15)
-		b_mode.pressed.connect(func(): _select_mode(mode_id))
-		mode_row.add_child(b_mode)
-		_mode_buttons[mode_id] = b_mode
-
-	_lbl_mode_info = Label.new()
-	_lbl_mode_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_mode_info.add_theme_font_size_override("font_size", 14)
-	_lbl_mode_info.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
-	menu_vbox.add_child(_lbl_mode_info)
-
-	# 1. Start New Game directly in selected mode (no map modal)
 	var btn_start := Button.new()
 	btn_start.text = "開始遊戲"
 	btn_start.custom_minimum_size = Vector2(0, 54)
 	btn_start.add_theme_font_size_override("font_size", 20)
 	SumiTheme.style_accent_button(btn_start, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
-	btn_start.pressed.connect(_on_start_new_pressed)
+	btn_start.pressed.connect(_on_start_pressed)
 	menu_vbox.add_child(btn_start)
 
-	# 2. Continue Saved Run
 	_btn_continue = Button.new()
 	_btn_continue.custom_minimum_size = Vector2(0, 48)
 	_btn_continue.add_theme_font_size_override("font_size", 16)
 	_btn_continue.pressed.connect(_on_continue_pressed)
 	menu_vbox.add_child(_btn_continue)
 
-	# 3. 2-Column Mobile Action Row: Meta Shrine & Codex
 	var sub_row := HBoxContainer.new()
 	sub_row.add_theme_constant_override("separation", 12)
 	menu_vbox.add_child(sub_row)
@@ -222,19 +234,99 @@ func _build_ui() -> void:
 	_lbl_talisman_hint.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	menu_vbox.add_child(_lbl_talisman_hint)
 
-	_meta_overlay = MetaShrineOverlay.new()
-	_meta_overlay.meta_profile_changed.connect(func():
-		SaveManager.save_profile()
-		_refresh_ui()
-	)
-	add_child(_meta_overlay)
+	return menu_card
 
-	_codex_overlay = CodexOverlay.new()
-	_codex_overlay.meta_profile_changed.connect(func():
-		SaveManager.save_profile()
-		_refresh_ui()
-	)
-	add_child(_codex_overlay)
+func _build_mode_card() -> PanelContainer:
+	var mode_card := PanelContainer.new()
+	mode_card.custom_minimum_size = Vector2(520, 0)
+	mode_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.90))
+
+	var mode_vbox := VBoxContainer.new()
+	mode_vbox.add_theme_constant_override("separation", 10)
+	mode_card.add_child(mode_vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	mode_vbox.add_child(hdr)
+
+	var btn_back := Button.new()
+	btn_back.text = "← 返回"
+	btn_back.custom_minimum_size = Vector2(96, 44)
+	btn_back.pressed.connect(_on_back_to_lobby_pressed)
+	hdr.add_child(btn_back)
+
+	var lbl_hdr := Label.new()
+	lbl_hdr.text = "【選擇結界模式】"
+	lbl_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_hdr.add_theme_font_size_override("font_size", 22)
+	lbl_hdr.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	hdr.add_child(lbl_hdr)
+
+	var hdr_pad := Control.new()
+	hdr_pad.custom_minimum_size = Vector2(96, 0)
+	hdr.add_child(hdr_pad)
+
+	mode_vbox.add_child(HSeparator.new())
+
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	mode_vbox.add_child(mode_row)
+
+	for mode_id in [Enums.RunMode.STANDARD, Enums.RunMode.RANDOM, Enums.RunMode.ENDLESS]:
+		var b_mode := Button.new()
+		b_mode.custom_minimum_size = Vector2(0, 50)
+		b_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_mode.add_theme_font_size_override("font_size", 15)
+		b_mode.pressed.connect(func(): _select_mode(mode_id))
+		mode_row.add_child(b_mode)
+		_mode_buttons[mode_id] = b_mode
+
+	_lbl_mode_info = Label.new()
+	_lbl_mode_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_mode_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_mode_info.add_theme_font_size_override("font_size", 14)
+	_lbl_mode_info.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
+	mode_vbox.add_child(_lbl_mode_info)
+
+	var btn_enter := Button.new()
+	btn_enter.text = "進入結界"
+	btn_enter.custom_minimum_size = Vector2(0, 54)
+	btn_enter.add_theme_font_size_override("font_size", 20)
+	SumiTheme.style_accent_button(btn_enter, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
+	btn_enter.pressed.connect(_on_enter_barrier_pressed)
+	mode_vbox.add_child(btn_enter)
+
+	return mode_card
+
+func _show_lobby_page() -> void:
+	_on_mode_page = false
+	if _mode_page != null:
+		MobileUX.restore_pop_visuals(_mode_page)
+		_mode_page.visible = false
+	if _lobby_page != null:
+		_lobby_page.visible = true
+
+func _show_mode_page() -> void:
+	_on_mode_page = true
+	if _lobby_page != null:
+		_lobby_page.visible = false
+	if _mode_page != null:
+		_mode_page.visible = true
+		MobileUX.pop_in(_mode_page, 0.16)
+	_refresh_mode_selector()
+
+func _on_start_pressed() -> void:
+	MobileUX.haptic_tap()
+	if SoundManager != null:
+		SoundManager.play("tap")
+	_show_mode_page()
+
+func _on_back_to_lobby_pressed() -> void:
+	MobileUX.haptic_tap()
+	if SoundManager != null:
+		SoundManager.play("tap")
+	_show_lobby_page()
 
 func _select_mode(mode_id: int) -> void:
 	if mode_id == Enums.RunMode.ENDLESS and not _is_endless_unlocked():
@@ -368,7 +460,7 @@ func _toggle_sfx() -> void:
 		SaveManager.save_profile()
 	_refresh_ui()
 
-func _on_start_new_pressed() -> void:
+func _on_enter_barrier_pressed() -> void:
 	MobileUX.haptic_confirm()
 	if SoundManager != null:
 		SoundManager.play("wave_start")

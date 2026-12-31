@@ -20,6 +20,7 @@ func _ready() -> void:
 	_test_countdown_and_skip_compensation()
 	_test_meta_and_snapshot_persistence()
 	_test_audio_art_and_ui_scenes()
+	_test_mobile_ui_ux_polish()
 	_test_full_20_wave_simulation_smoke()
 
 	print("=== Summary: %d passed, %d failed ===" % [_passed, _failed])
@@ -552,6 +553,88 @@ func _test_audio_art_and_ui_scenes() -> void:
 	var mvps := mvp_rc.get_mvp_towers(4)
 	_assert_eq(mvps[0].instance_id, 2, "get_mvp_towers ranks highest damage tower first")
 
+	SaveManager.clear_run_snapshot()
+	if FileAccess.file_exists(SaveManager.profile_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveManager.profile_path))
+	SaveManager.profile_path = orig_prof_path
+	SaveManager.snapshot_path = orig_snap_path
+
+func _test_mobile_ui_ux_polish() -> void:
+	print("[Test] Mobile UI/UX: Lobby Pages, Overlay Cards, Recipe Panel & Modal Pause")
+	var orig_prof_path := SaveManager.profile_path
+	var orig_snap_path := SaveManager.snapshot_path
+	SaveManager.profile_path = "user://unit_test_uiux_profile.json"
+	SaveManager.snapshot_path = "user://unit_test_uiux_snapshot.json"
+	SaveManager.load_profile()
+
+	var menu_packed := load("res://scenes/menu/main_menu.tscn") as PackedScene
+	var menu_inst: Node = menu_packed.instantiate()
+	add_child(menu_inst)
+	_assert_true(menu_inst.get("_lobby_page") != null, "MainMenu builds lobby page")
+	_assert_true(bool(menu_inst.get("_lobby_page").visible), "MainMenu starts on lobby page")
+	_assert_true(menu_inst.get("_mode_page") != null, "MainMenu builds mode-select page")
+	_assert_true(not bool(menu_inst.get("_mode_page").visible), "Mode-select page starts hidden")
+	menu_inst.call("_on_start_pressed")
+	_assert_true(bool(menu_inst.get("_on_mode_page")), "開始遊戲 switches to mode-select page")
+	_assert_true(bool(menu_inst.get("_mode_page").visible), "Mode-select page becomes visible")
+	_assert_true(not bool(menu_inst.get("_lobby_page").visible), "Lobby page hides on mode select")
+	menu_inst.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	_assert_true(not bool(menu_inst.get("_on_mode_page")), "Back request returns from mode-select to lobby")
+	_assert_true(bool(menu_inst.get("_lobby_page").visible), "Lobby page restores after back")
+
+	var shrine := MetaShrineOverlay.new()
+	add_child(shrine)
+	shrine.open(null)
+	_assert_true(shrine.visible, "MetaShrineOverlay opens with null profile fallback")
+	_assert_true(shrine.get("_card").custom_minimum_size.x > 200.0, "Shrine card width stays above collapse threshold")
+	_assert_true(shrine.get("_card").custom_minimum_size.y > 200.0, "Shrine card height stays above collapse threshold")
+	_assert_true(shrine.get("_content").get_child_count() > 0, "Shrine overlay rebuilds content with fallback profile")
+	shrine.close_overlay()
+	_assert_eq(shrine.get("_card").modulate.a, 1.0, "Closing shrine overlay restores card opacity")
+
+	var codex := CodexOverlay.new()
+	add_child(codex)
+	codex.open(null, null)
+	_assert_true(codex.visible, "CodexOverlay opens with null profile fallback")
+	_assert_eq(int(codex.get("_tabs").current_tab), 0, "Codex overlay starts on a valid tab")
+	_assert_true(codex.get("_recipe_list").get_child_count() > 0, "Codex recipe tab rebuilds rows")
+	_assert_true(codex.get("_card").custom_minimum_size.x > 200.0, "Codex card width stays above collapse threshold")
+	codex.close_overlay()
+
+	shrine.queue_free()
+	codex.queue_free()
+	menu_inst.queue_free()
+
+	var battle_packed := load("res://scenes/battle/battle_scene.tscn") as PackedScene
+	var battle_inst: Node = battle_packed.instantiate()
+	add_child(battle_inst)
+	var hud := battle_inst.get_node("MinimalHUD") as MinimalHUD
+	_assert_true(hud != null, "Battle HUD instantiates")
+	_assert_true(hud.get("_recipe_panel") != null, "Battle HUD builds persistent recipe panel")
+	_assert_true(bool(hud.get("_recipe_panel").visible), "Recipe panel stays visible in battle")
+	_assert_true(hud.get("btn_recipe_drawer") == null, "Collapsible recipe drawer button is removed")
+	_assert_true(hud.get("_box_recipes").get_child_count() > 0, "Recipe panel lists unlocked recipes")
+	_assert_eq(MinimalHUD.RECIPE_PANEL_WIDTH, 224.0, "Recipe panel width constant is 224")
+
+	var rc: RunController = battle_inst.get("controller")
+	_assert_true(rc != null and not rc.is_paused, "Fresh battle starts unpaused")
+	hud.call("_open_settings_modal")
+	_assert_true(rc.is_paused, "Opening in-game menu pauses the run")
+	_assert_true(bool(hud.get("_paused_by_modal")), "Menu pause is tracked as modal-initiated")
+	hud.call("_open_codex")
+	hud.get("_settings_modal").visible = false
+	hud.call("_sync_modal_pause")
+	_assert_true(rc.is_paused, "Switching Menu to Codex keeps the run paused")
+	hud.codex_overlay.close_overlay()
+	_assert_true(not rc.is_paused, "Closing the last modal restores unpaused state")
+
+	rc.set_paused(true)
+	hud.call("_open_settings_modal")
+	hud.call("_close_settings_modal")
+	_assert_true(rc.is_paused, "Manual pause is preserved after closing the menu")
+	rc.set_paused(false)
+
+	battle_inst.queue_free()
 	SaveManager.clear_run_snapshot()
 	if FileAccess.file_exists(SaveManager.profile_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveManager.profile_path))

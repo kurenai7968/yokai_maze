@@ -11,6 +11,8 @@ var _controller: RunController
 var _margin: MarginContainer
 var _card: PanelContainer
 var _tabs: TabContainer
+var _scroll_recipes: ScrollContainer
+var _scroll_base: ScrollContainer
 var _base_list: VBoxContainer
 var _recipe_list: VBoxContainer
 var _lbl_magatama: Label
@@ -24,18 +26,55 @@ func _ready() -> void:
 
 func _apply_safe_area() -> void:
 	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
+	_apply_card_size()
+
+func _apply_card_size() -> void:
+	if _card == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var insets := SafeAreaHelper.get_viewport_insets(get_viewport())
+	var avail_w: float = maxf(280.0, vp.x - float(insets["left"]) - float(insets["right"]) - 56.0)
+	var avail_h: float = maxf(240.0, vp.y - float(insets["top"]) - float(insets["bottom"]) - 36.0)
+	var w: float = minf(minf(vp.x * 0.86, 920.0), avail_w)
+	var h: float = minf(minf(vp.y * 0.84, 580.0), avail_h)
+	_card.custom_minimum_size = Vector2(w, h)
 
 func open(profile: MetaProfile, controller: RunController = null) -> void:
-	_profile = profile
+	GameDatabase.initialize_if_needed()
+	_profile = profile if profile != null else SaveManager.current_profile
 	_controller = controller
+	_apply_card_size()
 	visible = true
+	if _tabs != null:
+		if _tabs.current_tab < 0 or _tabs.current_tab >= _tabs.get_tab_count():
+			_tabs.current_tab = 0
 	refresh()
+	_reset_scrolls()
 	MobileUX.pop_in(_card, 0.16)
 
 func close_overlay() -> void:
 	MobileUX.haptic_tap()
+	MobileUX.restore_pop_visuals(_card)
 	visible = false
 	emit_signal("closed")
+
+func _reset_scrolls() -> void:
+	if _scroll_recipes != null:
+		_scroll_recipes.scroll_vertical = 0
+	if _scroll_base != null:
+		_scroll_base.scroll_vertical = 0
+
+func _clear_vbox(box: VBoxContainer) -> void:
+	if box == null:
+		return
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+
+func _configure_scroll(sc: ScrollContainer) -> void:
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 func _build_ui() -> void:
 	# Dim backdrop
@@ -53,13 +92,22 @@ func _build_ui() -> void:
 	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_margin)
 
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_margin.add_child(center)
+
 	_card = PanelContainer.new()
-	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
-	_margin.add_child(_card)
+	center.add_child(_card)
+	_apply_card_size()
 
 	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 10)
 	_card.add_child(root)
 
@@ -86,30 +134,35 @@ func _build_ui() -> void:
 	header.add_child(btn_close)
 
 	_tabs = TabContainer.new()
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.current_tab = 0
 	root.add_child(_tabs)
 
-	var sc1 := ScrollContainer.new()
-	sc1.name = "大妖怪結印 (8)"
-	sc1.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tabs.add_child(sc1)
+	_scroll_recipes = ScrollContainer.new()
+	_scroll_recipes.name = "大妖怪結印 (8)"
+	_configure_scroll(_scroll_recipes)
+	_tabs.add_child(_scroll_recipes)
 
 	_recipe_list = VBoxContainer.new()
 	_recipe_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_recipe_list.add_theme_constant_override("separation", 8)
-	sc1.add_child(_recipe_list)
+	_scroll_recipes.add_child(_recipe_list)
 
-	var sc2 := ScrollContainer.new()
-	sc2.name = "基礎式神 (6)"
-	sc2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tabs.add_child(sc2)
+	_scroll_base = ScrollContainer.new()
+	_scroll_base.name = "基礎式神 (6)"
+	_configure_scroll(_scroll_base)
+	_tabs.add_child(_scroll_base)
 
 	_base_list = VBoxContainer.new()
 	_base_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_base_list.add_theme_constant_override("separation", 8)
-	sc2.add_child(_base_list)
+	_scroll_base.add_child(_base_list)
 
 func refresh() -> void:
+	GameDatabase.initialize_if_needed()
+	if _profile == null:
+		_profile = SaveManager.current_profile
 	if _profile == null:
 		return
 	_lbl_magatama.text = "持有勾玉：%d  " % _profile.magatama
@@ -117,8 +170,7 @@ func refresh() -> void:
 	_rebuild_base_tab()
 
 func _rebuild_recipes_tab() -> void:
-	for c in _recipe_list.get_children():
-		c.queue_free()
+	_clear_vbox(_recipe_list)
 
 	for recipe in GameDatabase.recipes_ordered:
 		var res_data: ShikigamiData = GameDatabase.shikigami_by_id.get(recipe.result_tower_id)
@@ -237,8 +289,7 @@ func _rebuild_recipes_tab() -> void:
 			act_col.add_child(btn_hl)
 
 func _rebuild_base_tab() -> void:
-	for c in _base_list.get_children():
-		c.queue_free()
+	_clear_vbox(_base_list)
 
 	var tmp_draw := DrawEngine.new()
 	var weights := tmp_draw.get_effective_weights(GameDatabase.base_shikigami_ids, _profile)
