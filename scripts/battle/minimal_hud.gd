@@ -658,25 +658,29 @@ func _build_recipe_panel() -> void:
 
 func _build_settings_modal() -> void:
 	_settings_modal = Control.new()
-	_settings_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_modal.visible = false
 	add_child(_settings_modal)
 
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.12, 0.10, 0.08, 0.58)
 	dim.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			dim.accept_event()
 			_close_settings_modal()
 	)
 	_settings_modal.add_child(dim)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_settings_modal.add_child(center)
 
 	_settings_card = PanelContainer.new()
+	_settings_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_card.custom_minimum_size = Vector2(460, 0)
 	_settings_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.98))
 	center.add_child(_settings_card)

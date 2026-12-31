@@ -18,7 +18,8 @@ var _recipe_list: VBoxContainer
 var _lbl_magatama: Label
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
 	_apply_safe_area()
@@ -79,16 +80,18 @@ func _configure_scroll(sc: ScrollContainer) -> void:
 func _build_ui() -> void:
 	# Dim backdrop
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.14, 0.12, 0.10, 0.55)
 	dim.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			dim.accept_event()
 			close_overlay()
 	)
 	add_child(dim)
 
 	_margin = MarginContainer.new()
-	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_margin)
 
@@ -99,6 +102,7 @@ func _build_ui() -> void:
 	_margin.add_child(center)
 
 	_card = PanelContainer.new()
+	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))

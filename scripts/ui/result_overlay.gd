@@ -14,7 +14,8 @@ var _mvp_list: VBoxContainer
 var _btn_endless: Button
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
 	_apply_safe_area()
@@ -58,15 +59,18 @@ func hide_overlay() -> void:
 
 func _build_ui() -> void:
 	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.12, 0.10, 0.08, 0.62)
 	add_child(dim)
 
 	_margin = MarginContainer.new()
-	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_margin)
 
 	_card = PanelContainer.new()
+	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.98))

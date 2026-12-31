@@ -610,6 +610,20 @@ func _test_mobile_ui_ux_polish() -> void:
 	add_child(battle_inst)
 	var hud := battle_inst.get_node("MinimalHUD") as MinimalHUD
 	_assert_true(hud != null, "Battle HUD instantiates")
+	for ov_pair in [
+		["CodexOverlay", hud.codex_overlay],
+		["MetaShrineOverlay", hud.meta_overlay],
+		["ResultOverlay", hud.result_overlay],
+		["SettingsModal", hud.get("_settings_modal")],
+	]:
+		var ov_name: String = ov_pair[0]
+		var ov_ctrl: Control = ov_pair[1]
+		_assert_true(ov_ctrl != null, "%s exists" % ov_name)
+		_assert_eq(ov_ctrl.anchor_right, 1.0, "%s anchor_right is 1.0" % ov_name)
+		_assert_eq(ov_ctrl.anchor_bottom, 1.0, "%s anchor_bottom is 1.0" % ov_name)
+		_assert_eq(ov_ctrl.offset_right, 0.0, "%s offset_right is 0.0 (not collapsed)" % ov_name)
+		_assert_eq(ov_ctrl.offset_bottom, 0.0, "%s offset_bottom is 0.0 (not collapsed)" % ov_name)
+		_assert_eq(ov_ctrl.mouse_filter, Control.MOUSE_FILTER_STOP, "%s blocks background clicks" % ov_name)
 	_assert_true(hud.get("_recipe_panel") != null, "Battle HUD builds persistent recipe panel")
 	_assert_true(bool(hud.get("_recipe_panel").visible), "Recipe panel stays visible in battle")
 	_assert_true(hud.get("btn_recipe_drawer") == null, "Collapsible recipe drawer button is removed")
