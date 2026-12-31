@@ -406,9 +406,9 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 			remove_lantern_mode = false
 		return
 
-	# Clicking any existing permanent tower selects it for inspection + range ring in ANY phase!
+	# Clicking any existing permanent tower (or unfinalized candidate during BUILD) selects it for inspection
 	var existing_tower := controller.get_tower_at(cell)
-	if existing_tower != null and not existing_tower.is_candidate:
+	if existing_tower != null and (not existing_tower.is_candidate or controller.phase == Enums.RunPhase.BUILD):
 		clear_pending()
 		select_tower(existing_tower.instance_id)
 		MobileUX.haptic_tap()
@@ -686,9 +686,14 @@ func _draw_tower(t: TowerInstance, font: Font) -> void:
 	if t.instance_id == selected_tower_id:
 		draw_arc(center, r + 4.5, 0.0, TAU, 28, Color("#C43B2B"), 2.6)
 
+	# Unfinalized candidates placed this round render semi-transparent to distinguish from permanent towers
+	var cand_alpha: float = 0.62 if t.is_candidate else 1.0
+	var disk_alpha: float = 0.68 if t.is_candidate else 1.0
+	var ring_alpha: float = 0.78 if t.is_candidate else 1.0
+
 	# Soft sumi-e ink halo + parchment disk
-	draw_circle(center, r + 2.0, Color(ink_col.r, ink_col.g, ink_col.b, 0.22))
-	draw_circle(center, r, Color("#FAF6EE"))
+	draw_circle(center, r + 2.0, Color(ink_col.r, ink_col.g, ink_col.b, 0.22 * cand_alpha))
+	draw_circle(center, r, Color(0.980, 0.965, 0.933, disk_alpha))
 
 	# Custom PNG sprite if available via ArtRegistry, else upgraded procedural Sumi-e emblem
 	# Apply elastic squash-and-stretch attack recoil bounce when firing!
@@ -704,21 +709,23 @@ func _draw_tower(t: TowerInstance, font: Font) -> void:
 	if sprite != null:
 		var sp_w := r * 1.90 * scale_x
 		var sp_h := r * 1.90 * scale_y
-		draw_texture_rect(sprite, Rect2(center - Vector2(sp_w * 0.5, sp_h * 0.5), Vector2(sp_w, sp_h)), false)
+		draw_texture_rect(sprite, Rect2(center - Vector2(sp_w * 0.5, sp_h * 0.5), Vector2(sp_w, sp_h)), false, Color(1.0, 1.0, 1.0, cand_alpha))
 	else:
-		_draw_shikigami_motif(t.shikigami_id, center, r * scale_x, ink_col)
+		var draw_ink := Color(ink_col.r, ink_col.g, ink_col.b, cand_alpha)
+		_draw_shikigami_motif(t.shikigami_id, center, r * scale_x, draw_ink)
 		var kanji: String = s_data.kanji_seal if s_data != null else "?"
-		draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, ink_col)
+		draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, draw_ink)
 
 	# Tier border & inner divine ring
-	draw_arc(center, r, 0.0, TAU, 24, tier_col, 3.0 if t.tier >= Enums.Tier.VERMILION else 2.0)
+	var draw_tier := Color(tier_col.r, tier_col.g, tier_col.b, ring_alpha)
+	draw_arc(center, r, 0.0, TAU, 24, draw_tier, 3.0 if t.tier >= Enums.Tier.VERMILION else 2.0)
 	if t.tier >= Enums.Tier.GOLD:
-		draw_arc(center, r - 4.0, 0.0, TAU, 24, tier_col, 1.5)
+		draw_arc(center, r - 4.0, 0.0, TAU, 24, draw_tier, 1.5)
 	if is_special:
 		# Four cardinal gold diamond accents for Great Yokai / Deities
 		for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var pt := center + Vector2(cos(angle), sin(angle)) * (r + 1.5)
-			draw_circle(pt, 2.5, Color("#C6932B"))
+			draw_circle(pt, 2.5, Color(0.776, 0.576, 0.169, cand_alpha))
 
 	# Infuse level badge (+N) in gold pill at top-right of tower
 	if t.infuse_level > 0:

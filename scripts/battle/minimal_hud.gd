@@ -50,6 +50,7 @@ var _pending_cell: Vector2i = Vector2i(-1, -1)
 var _bottom_host: VBoxContainer
 var _action_dock: PanelContainer
 var btn_upgrade_summon: Button
+var btn_undo_candidate: Button
 var btn_skip_wave: Button
 var btn_remove_lantern: Button
 var btn_clear_hl: Button
@@ -59,6 +60,7 @@ var btn_endless: Button
 # PICK phase horizontal Q-Chibi card dock
 var _pick_dock: PanelContainer
 var _pick_cards_row: HBoxContainer
+var _btn_undo_pick: Button
 var _btn_reroll: Button
 
 # Selected Tower compact bottom inspector card
@@ -72,6 +74,7 @@ var lbl_insp_perf: Label
 var btn_insp_priority: Button
 var btn_insp_infuse: Button
 var btn_insp_craft: Button
+var btn_insp_cancel: Button
 var _insp_craft_recipe_id: String = ""
 var _insp_tower_id: int = -1
 
@@ -430,6 +433,19 @@ func _build_bottom_thumb_dock() -> void:
 	_pick_cards_row.add_theme_constant_override("separation", 8)
 	pick_outer.add_child(_pick_cards_row)
 
+	_btn_undo_pick = Button.new()
+	_btn_undo_pick.text = "取消\n重放"
+	_btn_undo_pick.custom_minimum_size = Vector2(72, 72)
+	_btn_undo_pick.pressed.connect(func():
+		MobileUX.haptic_tap()
+		if board_view != null:
+			board_view.clear_pending()
+			board_view.select_tower(-1)
+		if controller != null:
+			controller.cancel_last_candidate()
+	)
+	pick_outer.add_child(_btn_undo_pick)
+
 	_btn_reroll = Button.new()
 	_btn_reroll.text = "改命\n重抽"
 	_btn_reroll.custom_minimum_size = Vector2(88, 72)
@@ -463,6 +479,20 @@ func _build_bottom_thumb_dock() -> void:
 			controller.upgrade_summon_array()
 	)
 	act_row.add_child(btn_upgrade_summon)
+
+	btn_undo_candidate = Button.new()
+	btn_undo_candidate.text = "取消落子"
+	btn_undo_candidate.custom_minimum_size = Vector2(104, 46)
+	btn_undo_candidate.visible = false
+	btn_undo_candidate.pressed.connect(func():
+		MobileUX.haptic_tap()
+		if board_view != null:
+			board_view.clear_pending()
+			board_view.select_tower(-1)
+		if controller != null:
+			controller.cancel_last_candidate()
+	)
+	act_row.add_child(btn_undo_candidate)
 
 	btn_skip_wave = Button.new()
 	btn_skip_wave.text = "開戰 +◆32"
@@ -596,6 +626,21 @@ func _build_inspector_card(parent: Control) -> void:
 			controller.synthesize_recipe(_insp_craft_recipe_id, _insp_tower_id)
 	)
 	btn_col.add_child(btn_insp_craft)
+
+	btn_insp_cancel = Button.new()
+	btn_insp_cancel.text = "取消重放"
+	btn_insp_cancel.custom_minimum_size = Vector2(108, 46)
+	btn_insp_cancel.visible = false
+	SumiTheme.style_accent_button(btn_insp_cancel, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+	btn_insp_cancel.pressed.connect(func():
+		MobileUX.haptic_tap()
+		if controller != null and _insp_tower_id != -1:
+			var tid: int = _insp_tower_id
+			if board_view != null:
+				board_view.select_tower(-1)
+			controller.cancel_candidate(tid)
+	)
+	btn_col.add_child(btn_insp_cancel)
 
 	var b_x := Button.new()
 	b_x.text = "×"
@@ -1069,11 +1114,15 @@ func _refresh_inspector_card() -> void:
 	var dmg: float = controller.get_tower_effective_damage(t)
 	var dps: float = controller.get_tower_effective_dps(t)
 	var inf_tag: String = "・注靈+%d" % t.infuse_level if t.infuse_level > 0 else ""
-	lbl_insp_title.text = "【%s】%s（%s%s）" % [sd.kanji_seal, sd.display_name, Enums.tier_name(t.tier), inf_tag]
+	var cand_tag: String = "・候選" if t.is_candidate else ""
+	lbl_insp_title.text = "【%s】%s（%s%s%s）" % [sd.kanji_seal, sd.display_name, Enums.tier_name(t.tier), inf_tag, cand_tag]
 	lbl_insp_stats.text = "攻 %.0f  ｜  速 %.2f/s  ｜  DPS %.0f  ｜  程 %.1f" % [dmg, sd.attack_speed, dps, sd.attack_range]
 	lbl_insp_desc.text = "%s（%s）" % [sd.description, Enums.target_mode_name(sd.target_mode)]
-	lbl_insp_perf.text = "總傷 %.0f  ｜  擊破 %d" % [t.total_damage_dealt, t.kills]
+	lbl_insp_perf.text = "本回合候選，可點「取消重放」改放其他位置" if t.is_candidate else "總傷 %.0f  ｜  擊破 %d" % [t.total_damage_dealt, t.kills]
+	btn_insp_priority.visible = not t.is_candidate
 	btn_insp_priority.text = "索敵：%s" % Enums.target_priority_name(t.target_priority)
+	if btn_insp_cancel != null:
+		btn_insp_cancel.visible = t.is_candidate and controller.can_cancel_candidate(t.instance_id)
 
 	if btn_insp_infuse != null:
 		var inf_cost: int = GameDatabase.get_tower_infuse_cost(t.infuse_level)
@@ -1307,6 +1356,9 @@ func refresh_ui() -> void:
 	var cur_aura_pct: int = int(roundf((GameDatabase.get_barrier_damage_multiplier(controller.summon_level) - 1.0) * 100.0))
 	btn_upgrade_summon.text = "升陣 Lv.%d (+%d%%) ◆%d" % [controller.summon_level, cur_aura_pct, up_cost]
 	btn_upgrade_summon.disabled = controller.spirit < up_cost or controller.phase == Enums.RunPhase.VICTORY or controller.phase == Enums.RunPhase.DEFEAT
+
+	if btn_undo_candidate != null:
+		btn_undo_candidate.visible = (controller.phase == Enums.RunPhase.BUILD and not cands.is_empty())
 
 	if btn_skip_wave != null:
 		btn_skip_wave.visible = (controller.phase == Enums.RunPhase.BUILD)

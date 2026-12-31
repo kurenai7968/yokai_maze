@@ -648,6 +648,34 @@ func _test_mobile_ui_ux_polish() -> void:
 	_assert_true(rc.is_paused, "Manual pause is preserved after closing the menu")
 	rc.set_paused(false)
 
+	# Candidate cancel & re-place preserves exact drawn shikigami/tier without free reroll
+	rc.draw_engine.enqueue_forced_draw("kitsune", Enums.Tier.GOLD)
+	var placed := rc.place_candidate(Vector2i(1, 1))
+	_assert_true(placed != null, "Placed candidate for undo test")
+	_assert_true(hud.btn_undo_candidate.visible, "Undo button appears in BUILD after placing a candidate")
+	_assert_true(rc.cancel_candidate(placed.instance_id), "Can cancel placed candidate during BUILD")
+	_assert_eq(rc.get_candidates().size(), 0, "Canceled candidate is removed from board")
+	_assert_true(rc.pathfinder.can_place_at(Vector2i(1, 1)), "Canceled cell becomes empty again")
+	var replaced := rc.place_candidate(Vector2i(1, 2))
+	_assert_true(replaced != null, "Can re-place canceled candidate at new cell")
+	_assert_eq(replaced.shikigami_id, "kitsune", "Re-placed candidate keeps exact shikigami_id")
+	_assert_eq(replaced.tier, Enums.Tier.GOLD, "Re-placed candidate keeps exact tier")
+
+	# Canceling 4th candidate in PICK reverts to BUILD 3/4
+	rc.place_candidate(Vector2i(1, 3))
+	rc.place_candidate(Vector2i(1, 4))
+	var fourth := rc.place_candidate(Vector2i(1, 5))
+	_assert_eq(rc.phase, Enums.RunPhase.PICK, "4th candidate transitions to PICK")
+	var fourth_sid := fourth.shikigami_id
+	var fourth_tier := fourth.tier
+	_assert_true(rc.cancel_last_candidate(), "Can cancel 4th candidate in PICK")
+	_assert_eq(rc.phase, Enums.RunPhase.BUILD, "Canceling in PICK reverts to BUILD")
+	_assert_eq(rc.get_candidates().size(), 3, "3 candidates remain after canceling 4th")
+	var fourth_again := rc.place_candidate(Vector2i(2, 5))
+	_assert_eq(fourth_again.shikigami_id, fourth_sid, "Re-placed 4th keeps exact shikigami_id")
+	_assert_eq(fourth_again.tier, fourth_tier, "Re-placed 4th keeps exact tier")
+	_assert_eq(rc.phase, Enums.RunPhase.PICK, "Re-placing 4th returns to PICK")
+
 	battle_inst.queue_free()
 	SaveManager.clear_run_snapshot()
 	if FileAccess.file_exists(SaveManager.profile_path):

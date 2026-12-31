@@ -43,6 +43,7 @@ var build_countdown: float = BUILD_COUNTDOWN_SECONDS
 
 var towers: Array[TowerInstance] = []
 var stone_lanterns: Array[Vector2i] = []
+var _reclaimed_draws: Array[Dictionary] = []
 var enemies: Array[EnemyInstance] = []
 
 var active_wave: WaveData
@@ -86,6 +87,7 @@ func start_new_run(
 
 	towers.clear()
 	stone_lanterns.clear()
+	_reclaimed_draws.clear()
 	enemies.clear()
 	active_wave = null
 	pending_spawn_count = 0
@@ -292,11 +294,15 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 		emit_signal("log_message", "無法落子於 %s：該格不可放置或會封死路徑" % str(cell))
 		return null
 
-	var rolled: Dictionary = draw_engine.roll_one(
-		wave_number,
-		GameDatabase.base_shikigami_ids,
-		meta_profile
-	)
+	var rolled: Dictionary
+	if not _reclaimed_draws.is_empty():
+		rolled = _reclaimed_draws.pop_back()
+	else:
+		rolled = draw_engine.roll_one(
+			wave_number,
+			GameDatabase.base_shikigami_ids,
+			meta_profile
+		)
 	var sid: String = str(rolled["shikigami_id"])
 	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
 	var default_priority: int = (
@@ -332,6 +338,43 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 
 	emit_signal("state_changed")
 	return inst
+
+func can_cancel_candidate(instance_id: int) -> bool:
+	if phase != Enums.RunPhase.BUILD and phase != Enums.RunPhase.PICK:
+		return false
+	var t := get_tower_by_id(instance_id)
+	return t != null and t.is_candidate
+
+func cancel_candidate(instance_id: int) -> bool:
+	if not can_cancel_candidate(instance_id):
+		return false
+	var t := get_tower_by_id(instance_id)
+	if t == null:
+		return false
+	var s_data: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+	var s_name: String = s_data.display_name if s_data != null else t.shikigami_id
+	var cell := t.cell
+
+	towers.erase(t)
+	pathfinder.set_cell_type(cell, Enums.CellType.EMPTY)
+	_reclaimed_draws.append({
+		"shikigami_id": t.shikigami_id,
+		"tier": t.tier,
+	})
+	if phase == Enums.RunPhase.PICK:
+		phase = Enums.RunPhase.BUILD
+	build_countdown = maxf(build_countdown, BUILD_GRACE_SECONDS)
+	_play_sfx("tap")
+	emit_signal("cell_vfx", "remove", cell, Color("#6E655A"), "")
+	emit_signal("log_message", "已取消落子：%s（%s），可重新選擇位置" % [s_name, Enums.tier_name(t.tier)])
+	emit_signal("state_changed")
+	return true
+
+func cancel_last_candidate() -> bool:
+	var cands := get_candidates()
+	if cands.is_empty():
+		return false
+	return cancel_candidate(cands[cands.size() - 1].instance_id)
 
 func get_next_reroll_spirit_cost() -> int:
 	if rerolls_remaining > 0:
@@ -650,6 +693,7 @@ func force_block_cell_for_debug(cell: Vector2i) -> void:
 	emit_signal("state_changed")
 
 func _start_combat_wave() -> void:
+	_reclaimed_draws.clear()
 	ensure_path_or_break_blockers()
 	phase = Enums.RunPhase.COMBAT
 	active_wave = GameDatabase.get_wave(wave_number)
