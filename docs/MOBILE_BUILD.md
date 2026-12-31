@@ -14,7 +14,7 @@
 1. 在 Godot 4.8 編輯器點擊 **Editor → Manage Export Templates**，安裝對應 `4.8.stable` 的匯出樣板。
 2. 專案根目錄的 `export_presets.cfg` 已內建三個預設：
    - `Web`（Vercel HTML5 預覽）
-   - `Android`（`com.kurenai.yokaimaze`，minSdk 24 / targetSdk 35，支援 `arm64-v8a` + `armeabi-v7a`）
+   - `Android`（`com.kurenai.yokaimaze`，minSdk 24 / targetSdk 36，支援 `arm64-v8a` + `armeabi-v7a`）
    - `iOS`（`com.kurenai.yokaimaze`，Universal iPhone & iPad）
 
 ---
@@ -22,19 +22,30 @@
 ## 2. 打包 Android（`.apk` 測試版 / `.aab` 上架版）
 
 ### 安裝工具
-- 安裝 JDK 17（如 Temurin 17）與 Android SDK（Android Studio → SDK Manager 勾選 Platform 35、Build-Tools、NDK）。
-- 於 Godot **Editor → Editor Settings → Export → Android** 填入 `Java SDK Path`、`Android SDK Path` 與 `Debug Keystore`。
+- 安裝 JDK 17+（本機已驗證 Temurin JDK）與 Android SDK（需含 `build-tools;36.1.0` 與 `platform-tools`）。
+- 方式 A（GUI）：於 Godot **Editor → Editor Settings → Export → Android** 填入 `Java SDK Path`、`Android SDK Path` 與 `Debug Keystore`。
+- 方式 B（CLI 環境變數，免修改全域編輯器設定）：直接帶入 `ANDROID_HOME`、`JAVA_HOME` 與 `GODOT_ANDROID_KEYSTORE_DEBUG_*`。
 
-### 匯出指令
+> 註：`export_presets.cfg` 預設採非 Gradle 快速打包（`gradle_build/use_gradle_build=false`），因此 `min_sdk`/`target_sdk` 保持空字串以使用 Godot 4.8 樣板預設值（24 / 36）；若需自訂 SDK 版本或匯出 `.aab`，請改啟用 `Use Gradle Build`。
+
+### 匯出與實機安裝指令（macOS 已實測通過）
 ```bash
 # 1. 先確認全部單元測試通過
 godot --headless --path . res://tests/test_scene.tscn
 
-# 2. 匯出實機試玩 Debug APK
+# 2. 匯出實機試玩 Debug APK（CLI 環境變數版）
 mkdir -p build/android
+ANDROID_HOME="$HOME/Library/Android/sdk" \
+JAVA_HOME="/Library/Java/JavaVirtualMachines/temurin-27.jdk/Contents/Home" \
+GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore" \
+GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey" \
+GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android" \
 godot --headless --path . --export-debug "Android" build/android/yokai_maze_debug.apk
 
-# 3. 上架 Google Play 時於 Export 面板將 Export Format 改為 AAB 並填入 Release Keystore，再執行：
+# 3. 接上 Android 手機（開啟 USB 偵錯）並安裝測試
+"$HOME/Library/Android/sdk/platform-tools/adb" install -r build/android/yokai_maze_debug.apk
+
+# 4. 上架 Google Play 時於 Export 面板改用 Gradle Build + Export Format=AAB 並填入 Release Keystore，再執行：
 godot --headless --path . --export-release "Android" build/android/yokai_maze.aab
 ```
 
