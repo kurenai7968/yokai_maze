@@ -665,13 +665,8 @@ func _build_settings_modal() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.12, 0.10, 0.08, 0.58)
-	dim.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			dim.accept_event()
-			_close_settings_modal()
-	)
+	MobileUX.bind_backdrop_close(dim, _close_settings_modal)
 	_settings_modal.add_child(dim)
 
 	var center := CenterContainer.new()

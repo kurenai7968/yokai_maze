@@ -71,6 +71,21 @@ static func pop_in(node: Control, duration: float = 0.16) -> void:
 			node.scale = Vector2.ONE
 	)
 
+static func bind_backdrop_close(dim: Control, on_close: Callable) -> void:
+	if dim == null:
+		return
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.set_meta("_backdrop_pressed", false)
+	dim.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			dim.accept_event()
+			if ev.pressed:
+				dim.set_meta("_backdrop_pressed", true)
+			elif bool(dim.get_meta("_backdrop_pressed", false)):
+				dim.set_meta("_backdrop_pressed", false)
+				on_close.call_deferred()
+	)
+
 static func fade_in(node: Control, duration: float = 0.14) -> void:
 	if node == null or not is_instance_valid(node) or DisplayServer.get_name() == "headless":
 		return

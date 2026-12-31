@@ -59,13 +59,8 @@ func _clear_vbox(box: VBoxContainer) -> void:
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.color = Color(0.14, 0.12, 0.10, 0.55)
-	dim.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			dim.accept_event()
-			close_overlay()
-	)
+	MobileUX.bind_backdrop_close(dim, close_overlay)
 	add_child(dim)
 
 	_margin = MarginContainer.new()
