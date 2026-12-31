@@ -23,6 +23,17 @@ var _initialized: bool = false
 func _ready() -> void:
 	initialize_if_needed()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if _bgm_player != null and _bgm_player.playing:
+			_bgm_player.stream_paused = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if _bgm_player != null and not bgm_muted:
+			if _bgm_player.stream_paused:
+				_bgm_player.stream_paused = false
+			else:
+				ensure_bgm_playing()
+
 func initialize_if_needed() -> void:
 	if _initialized:
 		return

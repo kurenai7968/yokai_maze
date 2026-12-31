@@ -4,6 +4,7 @@ const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle_scene.tscn"
 
 var selected_map_id: String = "shrine_courtyard"
 
+var _root_margin: MarginContainer
 var _lbl_magatama: Label
 var _btn_bgm: Button
 var _btn_sfx: Button
@@ -26,7 +27,21 @@ func _ready() -> void:
 	if not SaveManager.pending_map_id.is_empty() and GameDatabase.maps_by_id.has(SaveManager.pending_map_id):
 		selected_map_id = SaveManager.pending_map_id
 	_build_ui()
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
 	_refresh_ui()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _codex_overlay != null and _codex_overlay.visible:
+			_codex_overlay.close_overlay()
+		elif _meta_overlay != null and _meta_overlay.visible:
+			_meta_overlay.close_overlay()
+		elif _map_modal != null and _map_modal.visible:
+			_map_modal.visible = false
+
+func _apply_safe_area() -> void:
+	SafeAreaHelper.apply_to_margin_container(_root_margin, get_viewport(), 36, 26, 36, 26)
 
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -44,17 +59,13 @@ func _build_ui() -> void:
 		bg.stretch_mode = TextureRect.STRETCH_TILE
 	add_child(bg)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 36)
-	margin.add_theme_constant_override("margin_right", 36)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 26)
-	add_child(margin)
+	_root_margin = MarginContainer.new()
+	_root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root_margin)
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 14)
-	margin.add_child(root)
+	_root_margin.add_child(root)
 
 	# Top status strip (compact, leaves Torii scenic backdrop breathing cleanly)
 	var top_row := HBoxContainer.new()

@@ -30,6 +30,10 @@ func _ready() -> void:
 	board_view.bind_controller(controller)
 	hud.bind(controller, board_view)
 
+	# Apply mobile Safe Area insets (notch / Dynamic Island / gesture bar)
+	_apply_safe_area_layout()
+	get_viewport().size_changed.connect(_apply_safe_area_layout)
+
 	# Honor explicit resume request from MainMenu (or fallback if scene launched directly)
 	if SaveManager.resume_snapshot_requested and SaveManager.has_run_snapshot():
 		SaveManager.resume_snapshot_requested = false
@@ -38,6 +42,39 @@ func _ready() -> void:
 			_start_fresh_run()
 	else:
 		_start_fresh_run()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_handle_background_pause_and_save()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# Android hardware/gesture back button: close open modals first, else return to MainMenu
+		if hud != null and hud.close_top_overlay_if_any():
+			return
+		_on_return_menu()
+
+func _handle_background_pause_and_save() -> void:
+	if controller == null:
+		return
+	if controller.phase == Enums.RunPhase.COMBAT:
+		controller.set_paused(true)
+	SaveManager.save_profile()
+	if controller.phase != Enums.RunPhase.VICTORY and controller.phase != Enums.RunPhase.DEFEAT:
+		if controller.wave_number > 1 or not controller.get_permanent_towers().is_empty():
+			SaveManager.save_run_snapshot(controller.to_snapshot())
+
+func _apply_safe_area_layout() -> void:
+	var insets := SafeAreaHelper.get_viewport_insets(get_viewport())
+	var left_i: float = float(insets["left"])
+	var top_i: float = float(insets["top"])
+	var right_i: float = float(insets["right"])
+	var bottom_i: float = float(insets["bottom"])
+	if board_view != null:
+		board_view.offset_left = left_i
+		board_view.offset_top = 46.0 + top_i
+		board_view.offset_right = -342.0 - right_i
+		board_view.offset_bottom = -bottom_i
+	if hud != null:
+		hud.apply_safe_area_insets(left_i, top_i, right_i, bottom_i)
 
 func _start_fresh_run() -> void:
 	SaveManager.clear_run_snapshot()

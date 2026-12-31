@@ -31,6 +31,7 @@ var max_shrine_hp: int = 20
 var summon_level: int = 1
 var rerolls_remaining: int = 1
 var battle_speed: float = 1.0
+var is_paused: bool = false
 
 var towers: Array[TowerInstance] = []
 var stone_lanterns: Array[Vector2i] = []
@@ -64,6 +65,7 @@ func start_new_run(p_map_data: MapData, p_meta_profile: MetaProfile, p_seed: int
 	summon_level = 1
 	rerolls_remaining = meta_profile.get_max_rerolls() if meta_profile != null else 1
 	battle_speed = 1.0
+	is_paused = false
 
 	towers.clear()
 	stone_lanterns.clear()
@@ -153,6 +155,17 @@ func cycle_battle_speed() -> void:
 	var idx: int = VALID_SPEEDS.find(battle_speed)
 	idx = (idx + 1) % VALID_SPEEDS.size()
 	set_battle_speed(VALID_SPEEDS[idx])
+
+func set_paused(paused: bool) -> void:
+	if is_paused == paused:
+		return
+	is_paused = paused
+	emit_signal("state_changed")
+
+func toggle_pause() -> bool:
+	set_paused(not is_paused)
+	_play_sfx("tap")
+	return is_paused
 
 # Two-step placement preview (BUILD phase only)
 func preview_place_candidate(cell: Vector2i) -> Dictionary:
@@ -481,7 +494,7 @@ func _start_combat_wave() -> void:
 	emit_signal("state_changed")
 
 func step_combat(delta: float) -> void:
-	if phase != Enums.RunPhase.COMBAT or active_wave == null:
+	if phase != Enums.RunPhase.COMBAT or active_wave == null or is_paused:
 		return
 
 	var dt: float = delta * battle_speed

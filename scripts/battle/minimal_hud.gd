@@ -10,14 +10,22 @@ var controller: RunController
 var board_view: BoardView
 
 # Top status bar
+var top_bar: PanelContainer
+var sidebar: PanelContainer
+var zoom_bar: PanelContainer
 var lbl_status: Label
 var btn_menu: Button
 var btn_codex: Button
 var btn_meta: Button
 var btn_bgm: Button
 var btn_sfx: Button
+var btn_pause: Button
 var btn_speed: Button
 var btn_debug: Button
+var _safe_left: float = 0.0
+var _safe_top: float = 0.0
+var _safe_right: float = 0.0
+var _safe_bottom: float = 0.0
 var lbl_air_warning: PanelContainer
 var lbl_air_warning_text: Label
 var tutorial_banner: PanelContainer
@@ -98,7 +106,7 @@ func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Top bar (compact border so 9-slice corners don't crowd 46px height)
-	var top_bar := PanelContainer.new()
+	top_bar = PanelContainer.new()
 	top_bar.anchor_right = 1.0
 	top_bar.offset_bottom = 46.0
 	top_bar.add_theme_stylebox_override("panel", SumiTheme.make_box(SumiTheme.COL_PANEL_BG, SumiTheme.COL_INK_BORDER, 2, 4, 6))
@@ -116,6 +124,14 @@ func _build_ui() -> void:
 	lbl_status = Label.new()
 	lbl_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hbox.add_child(lbl_status)
+
+	btn_pause = Button.new()
+	btn_pause.text = "暫停"
+	btn_pause.pressed.connect(func():
+		if controller != null:
+			controller.toggle_pause()
+	)
+	top_hbox.add_child(btn_pause)
 
 	btn_speed = Button.new()
 	btn_speed.text = "倍速 1x"
@@ -184,7 +200,7 @@ func _build_ui() -> void:
 	lbl_air_warning.add_child(lbl_air_warning_text)
 
 	# Board zoom controls (bottom-left for mobile convenience)
-	var zoom_bar := PanelContainer.new()
+	zoom_bar = PanelContainer.new()
 	zoom_bar.anchor_top = 1.0
 	zoom_bar.anchor_bottom = 1.0
 	zoom_bar.offset_left = 14.0
@@ -231,7 +247,7 @@ func _build_ui() -> void:
 	z_row.add_child(b_zrst)
 
 	# Right sidebar (width 340px)
-	var sidebar := PanelContainer.new()
+	sidebar = PanelContainer.new()
 	sidebar.anchor_left = 1.0
 	sidebar.anchor_right = 1.0
 	sidebar.anchor_bottom = 1.0
@@ -539,6 +555,43 @@ func _build_debug_panel() -> void:
 	)
 	v.add_child(b_block_test)
 
+func apply_safe_area_insets(left_i: float, top_i: float, right_i: float, bottom_i: float) -> void:
+	_safe_left = left_i
+	_safe_top = top_i
+	_safe_right = right_i
+	_safe_bottom = bottom_i
+	if top_bar != null:
+		top_bar.offset_left = left_i
+		top_bar.offset_top = top_i
+		top_bar.offset_right = -right_i
+		top_bar.offset_bottom = 46.0 + top_i
+	if sidebar != null:
+		sidebar.offset_left = -340.0 - right_i
+		sidebar.offset_right = -right_i
+		sidebar.offset_top = 48.0 + top_i
+		sidebar.offset_bottom = -bottom_i
+	if zoom_bar != null:
+		zoom_bar.offset_left = 14.0 + left_i
+		zoom_bar.offset_right = 232.0 + left_i
+		zoom_bar.offset_top = -52.0 - bottom_i
+		zoom_bar.offset_bottom = -10.0 - bottom_i
+	if tutorial_banner != null:
+		tutorial_banner.position = Vector2(14.0 + left_i, 52.0 + top_i)
+	if debug_panel != null:
+		debug_panel.position = Vector2(14.0 + left_i, 92.0 + top_i)
+
+func close_top_overlay_if_any() -> bool:
+	if codex_overlay != null and codex_overlay.visible:
+		codex_overlay.close_overlay()
+		return true
+	if meta_overlay != null and meta_overlay.visible:
+		meta_overlay.close_overlay()
+		return true
+	if debug_panel != null and debug_panel.visible:
+		debug_panel.visible = false
+		return true
+	return false
+
 func _open_meta_shrine() -> void:
 	if controller != null and controller.meta_profile != null:
 		meta_overlay.open(controller.meta_profile)
@@ -682,6 +735,15 @@ func refresh_ui() -> void:
 		Enums.phase_name(controller.phase),
 	]
 	btn_speed.text = "倍速 %dx" % int(controller.battle_speed)
+	btn_pause.text = "繼續" if controller.is_paused else "暫停"
+	btn_pause.disabled = (controller.phase != Enums.RunPhase.COMBAT)
+	if controller.is_paused and controller.phase == Enums.RunPhase.COMBAT:
+		SumiTheme.style_accent_button(btn_pause, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+	else:
+		btn_pause.remove_theme_stylebox_override("normal")
+		btn_pause.remove_theme_stylebox_override("hover")
+		btn_pause.remove_theme_stylebox_override("pressed")
+		btn_pause.remove_theme_color_override("font_color")
 	if SoundManager != null:
 		btn_bgm.text = "音樂:關" if SoundManager.bgm_muted else "音樂:開"
 		btn_sfx.text = "音效:關" if SoundManager.muted else "音效:開"
@@ -717,7 +779,7 @@ func refresh_ui() -> void:
 	# Air-wave forecast banner during BUILD / PICK
 	var upcoming := controller.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
-		lbl_air_warning.position = Vector2(14, 102 if show_tut else 52)
+		lbl_air_warning.position = Vector2(14.0 + _safe_left, (102.0 if show_tut else 52.0) + _safe_top)
 		lbl_air_warning_text.text = "【空軍預警】第 %d 波「%s」將無視石燈直線飛越鳥居！" % [upcoming.wave_number, upcoming.enemy_name]
 		lbl_air_warning.visible = true
 	else:

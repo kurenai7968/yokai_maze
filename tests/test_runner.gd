@@ -217,6 +217,11 @@ func _test_run_controller_rules() -> void:
 
 	rc.set_battle_speed(3.0)
 	_assert_eq(rc.battle_speed, 3.0, "Battle speed set to 3x")
+	rc.set_paused(true)
+	var pending_while_paused: int = rc.pending_spawn_count
+	rc.step_combat(1.0)
+	_assert_eq(rc.pending_spawn_count, pending_while_paused, "Paused combat does not spawn or advance enemies")
+	rc.set_paused(false)
 	var initial_pending: int = rc.pending_spawn_count
 	var spirit_before_combat: int = rc.spirit
 	rc.step_combat(0.05)
@@ -386,6 +391,15 @@ func _test_audio_art_and_ui_scenes() -> void:
 	_assert_true(ArtRegistry.get_enemy_sprite_for("endless_25", true, false) != null, "Endless boss resolves to ink_boss")
 	for tid in ["torii", "shrine", "stone_lantern", "boulder"]:
 		_assert_true(ArtRegistry.get_tile_sprite(tid) != null, "Sumi-e tile sprite loaded: %s" % tid)
+	for icon_name in ["app_icon.png", "android_adaptive_fg.png", "android_adaptive_bg.png", "boot_splash.png"]:
+		_assert_true(ResourceLoader.exists("res://assets/icons/" + icon_name), "Mobile icon/splash exists: %s" % icon_name)
+
+	# SafeAreaHelper inset conversion math (e.g. iPhone Dynamic Island landscape cutout)
+	var insets := SafeAreaHelper.compute_insets(Rect2i(118, 0, 2296, 1110), Vector2i(2532, 1170), Vector2(1280, 720))
+	_assert_true(float(insets["left"]) > 50.0 and float(insets["right"]) > 50.0, "SafeAreaHelper computes horizontal notch insets")
+	_assert_true(float(insets["bottom"]) > 30.0, "SafeAreaHelper computes bottom home-bar inset")
+	var zero_insets := SafeAreaHelper.compute_insets(Rect2i(0, 0, 1280, 720), Vector2i(1280, 720), Vector2(1280, 720))
+	_assert_eq(float(zero_insets["left"]), 0.0, "SafeAreaHelper returns 0 inset when full screen is safe")
 	_assert_eq(ArtRegistry.get_shikigami_sprite_path("kitsune"), "res://assets/sprites/shikigami/kitsune.png", "Art pipeline path convention matches")
 	var spec := ArtRegistry.get_pipeline_spec()
 	_assert_true(spec.has("palette"), "Art pipeline spec exposes palette")
