@@ -38,3 +38,7 @@ func initialize_if_needed() -> void:
 	meta_service = MetaProgressionService.new(data_repo, save_repo, balance, audio)
 	map_generator = MapGeneratorService.new(balance)
 	meta_service.load_or_create_profile()
+
+func create_battle_scope() -> BattleScope:
+	initialize_if_needed()
+	return BattleScope.new(data_repo, balance)

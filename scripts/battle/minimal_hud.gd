@@ -8,7 +8,7 @@ signal meta_profile_changed
 
 const RECIPE_PANEL_WIDTH: float = 224.0
 
-var controller: RunController
+var scope: BattleScope
 var board_view: BoardView
 
 # Safe area insets
@@ -122,19 +122,19 @@ func _is_any_modal_open() -> bool:
 	return false
 
 func _process(delta: float) -> void:
-	if controller == null:
+	if scope == null:
 		return
-	controller.countdown_suspended = _is_any_modal_open()
-	if controller.phase == Enums.RunPhase.COMBAT and _insp_tower_id != -1:
+	scope.state.countdown_suspended = _is_any_modal_open()
+	if scope.state.phase == Enums.RunPhase.COMBAT and _insp_tower_id != -1:
 		_combat_ui_tick += delta
 		if _combat_ui_tick >= 0.25:
 			_combat_ui_tick = 0.0
 			_refresh_inspector_card()
-	elif (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK) and controller.auto_countdown_enabled:
+	elif (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK) and scope.state.auto_countdown_enabled:
 		_countdown_ui_tick += delta
 		if _countdown_ui_tick >= 0.15:
 			_countdown_ui_tick = 0.0
-			var sec: int = maxi(0, ceili(controller.build_countdown))
+			var sec: int = maxi(0, ceili(scope.state.build_countdown))
 			if sec != _last_shown_countdown_sec:
 				_last_shown_countdown_sec = sec
 				_update_phase_chip_label()
@@ -144,13 +144,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if debug_panel != null:
 			debug_panel.visible = not debug_panel.visible
 
-func bind(p_controller: RunController, p_board_view: BoardView) -> void:
-	controller = p_controller
+func bind(p_scope: BattleScope, p_board_view: BoardView) -> void:
+	scope = p_scope
 	board_view = p_board_view
-	controller.state_changed.connect(refresh_ui)
-	controller.log_message.connect(_append_log)
-	controller.run_finished.connect(_on_run_finished)
-	controller.wave_cleared.connect(_on_wave_cleared_tutorial)
+	scope.events.state_changed.connect(refresh_ui)
+	scope.events.log_message.connect(_append_log)
+	scope.events.run_finished.connect(_on_run_finished)
+	scope.events.wave_cleared.connect(_on_wave_cleared_tutorial)
 	board_view.pending_cell_changed.connect(_on_pending_cell_changed)
 	board_view.candidate_clicked.connect(_on_board_candidate_clicked)
 	board_view.tower_selected.connect(_on_tower_selected)
@@ -264,8 +264,8 @@ func _build_top_floating_hud() -> void:
 	SumiTheme.style_pill_button(btn_pause)
 	btn_pause.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if controller != null:
-			controller.toggle_pause()
+		if scope != null:
+			scope.combat.toggle_pause()
 	)
 	_top_row.add_child(btn_pause)
 
@@ -275,8 +275,8 @@ func _build_top_floating_hud() -> void:
 	SumiTheme.style_pill_button(btn_auto_wave)
 	btn_auto_wave.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if controller != null:
-			controller.toggle_auto_countdown()
+		if scope != null:
+			scope.build_pick.toggle_auto_countdown()
 	)
 	_top_row.add_child(btn_auto_wave)
 
@@ -286,8 +286,8 @@ func _build_top_floating_hud() -> void:
 	SumiTheme.style_pill_button(btn_speed)
 	btn_speed.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if controller != null:
-			controller.cycle_battle_speed()
+		if scope != null:
+			scope.combat.cycle_battle_speed()
 	)
 	_top_row.add_child(btn_speed)
 
@@ -441,8 +441,8 @@ func _build_bottom_thumb_dock() -> void:
 		if board_view != null:
 			board_view.clear_pending()
 			board_view.select_tower(-1)
-		if controller != null:
-			controller.cancel_last_candidate()
+		if scope != null:
+			scope.build_pick.cancel_last_candidate()
 	)
 	pick_outer.add_child(_btn_undo_pick)
 
@@ -452,8 +452,8 @@ func _build_bottom_thumb_dock() -> void:
 	SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 12)
 	_btn_reroll.pressed.connect(func():
 		MobileUX.haptic_confirm()
-		if controller != null:
-			controller.reroll_candidates()
+		if scope != null:
+			scope.build_pick.reroll_candidates()
 	)
 	pick_outer.add_child(_btn_reroll)
 
@@ -475,8 +475,8 @@ func _build_bottom_thumb_dock() -> void:
 	btn_upgrade_summon.custom_minimum_size = Vector2(160, 46)
 	btn_upgrade_summon.pressed.connect(func():
 		MobileUX.haptic_confirm()
-		if controller != null:
-			controller.upgrade_summon_array()
+		if scope != null:
+			scope.economy.upgrade_summon_array()
 	)
 	act_row.add_child(btn_upgrade_summon)
 
@@ -489,8 +489,8 @@ func _build_bottom_thumb_dock() -> void:
 		if board_view != null:
 			board_view.clear_pending()
 			board_view.select_tower(-1)
-		if controller != null:
-			controller.cancel_last_candidate()
+		if scope != null:
+			scope.build_pick.cancel_last_candidate()
 	)
 	act_row.add_child(btn_undo_candidate)
 
@@ -502,8 +502,8 @@ func _build_bottom_thumb_dock() -> void:
 		MobileUX.haptic_confirm()
 		if board_view != null:
 			board_view.clear_pending()
-		if controller != null:
-			controller.start_wave_early(false)
+		if scope != null:
+			scope.build_pick.start_wave_early(false)
 	)
 	act_row.add_child(btn_skip_wave)
 
@@ -512,7 +512,7 @@ func _build_bottom_thumb_dock() -> void:
 	btn_remove_lantern.custom_minimum_size = Vector2(118, 46)
 	btn_remove_lantern.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if board_view != null and controller != null and controller.phase != Enums.RunPhase.COMBAT:
+		if board_view != null and scope != null and scope.state.phase != Enums.RunPhase.COMBAT:
 			board_view.remove_lantern_mode = not board_view.remove_lantern_mode
 			board_view.queue_redraw()
 			refresh_ui()
@@ -602,8 +602,8 @@ func _build_inspector_card(parent: Control) -> void:
 	btn_insp_priority.custom_minimum_size = Vector2(104, 46)
 	btn_insp_priority.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if controller != null and _insp_tower_id != -1:
-			controller.cycle_tower_target_priority(_insp_tower_id)
+		if scope != null and _insp_tower_id != -1:
+			scope.economy.cycle_tower_target_priority(_insp_tower_id)
 	)
 	btn_col.add_child(btn_insp_priority)
 
@@ -611,8 +611,8 @@ func _build_inspector_card(parent: Control) -> void:
 	btn_insp_infuse.custom_minimum_size = Vector2(112, 46)
 	btn_insp_infuse.pressed.connect(func():
 		MobileUX.haptic_confirm()
-		if controller != null and _insp_tower_id != -1:
-			controller.infuse_tower(_insp_tower_id)
+		if scope != null and _insp_tower_id != -1:
+			scope.economy.infuse_tower(_insp_tower_id)
 	)
 	btn_col.add_child(btn_insp_infuse)
 
@@ -622,8 +622,8 @@ func _build_inspector_card(parent: Control) -> void:
 	SumiTheme.style_accent_button(btn_insp_craft, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	btn_insp_craft.pressed.connect(func():
 		MobileUX.haptic_heavy()
-		if controller != null and not _insp_craft_recipe_id.is_empty():
-			controller.synthesize_recipe(_insp_craft_recipe_id, _insp_tower_id)
+		if scope != null and not _insp_craft_recipe_id.is_empty():
+			scope.economy.synthesize_recipe(_insp_craft_recipe_id, _insp_tower_id)
 	)
 	btn_col.add_child(btn_insp_craft)
 
@@ -634,11 +634,11 @@ func _build_inspector_card(parent: Control) -> void:
 	SumiTheme.style_accent_button(btn_insp_cancel, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	btn_insp_cancel.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if controller != null and _insp_tower_id != -1:
+		if scope != null and _insp_tower_id != -1:
 			var tid: int = _insp_tower_id
 			if board_view != null:
 				board_view.select_tower(-1)
-			controller.cancel_candidate(tid)
+			scope.build_pick.cancel_candidate(tid)
 	)
 	btn_col.add_child(btn_insp_cancel)
 
@@ -883,17 +883,17 @@ func _build_debug_panel() -> void:
 	var b_sp := Button.new()
 	b_sp.text = "+500 靈力"
 	b_sp.pressed.connect(func():
-		if controller != null:
-			controller.spirit += 500
-			controller.emit_signal("state_changed")
+		if scope != null:
+			scope.state.spirit += 500
+			scope.events.emit_signal("state_changed")
 	)
 	r1.add_child(b_sp)
 
 	var b_mg := Button.new()
 	b_mg.text = "+500 勾玉"
 	b_mg.pressed.connect(func():
-		if controller != null and controller.meta_profile != null:
-			controller.meta_profile.magatama += 500
+		if scope != null and scope.state.meta_profile != null:
+			scope.state.meta_profile.magatama += 500
 			emit_signal("meta_profile_changed")
 			refresh_ui()
 	)
@@ -905,8 +905,8 @@ func _build_debug_panel() -> void:
 		var bw := Button.new()
 		bw.text = "跳W%d" % w_jump
 		bw.pressed.connect(func():
-			if controller != null:
-				controller.debug_jump_to_wave(w_jump)
+			if scope != null:
+				scope.combat.debug_jump_to_wave(w_jump)
 		)
 		r2.add_child(bw)
 
@@ -926,10 +926,10 @@ func _build_debug_panel() -> void:
 	var b_force := Button.new()
 	b_force.text = "指定下次抽卡"
 	b_force.pressed.connect(func():
-		if controller != null:
+		if scope != null:
 			var sid := GameDatabase.base_shikigami_ids[debug_opt_shikigami.selected]
 			var tier := debug_opt_tier.selected
-			controller.draw_engine.enqueue_forced_draw(sid, tier)
+			scope.draw.enqueue_forced_draw(sid, tier)
 			_append_log("[Debug] 已預約下次抽卡：%s(%s)" % [GameDatabase.shikigami_by_id[sid].display_name, Enums.tier_name(tier)])
 	)
 	v.add_child(b_force)
@@ -937,11 +937,11 @@ func _build_debug_panel() -> void:
 	var b_block_test := Button.new()
 	b_block_test.text = "測試異常堵路兜底"
 	b_block_test.pressed.connect(func():
-		if controller != null:
-			var sp := controller.map_data.spawn_cell
+		if scope != null:
+			var sp := scope.state.map_data.spawn_cell
 			for offset in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				controller.force_block_cell_for_debug(sp + offset)
-			controller.ensure_path_or_break_blockers()
+				scope.build_pick.force_block_cell_for_debug(sp + offset)
+			scope.build_pick.ensure_path_or_break_blockers()
 	)
 	v.add_child(b_block_test)
 
@@ -998,18 +998,18 @@ func _is_pause_modal_open() -> bool:
 	return false
 
 func _pause_for_modals() -> void:
-	if controller == null:
+	if scope == null:
 		return
-	if not controller.is_paused:
+	if not scope.state.is_paused:
 		_paused_by_modal = true
-		controller.set_paused(true)
+		scope.combat.set_paused(true)
 
 func _sync_modal_pause() -> void:
 	if _is_pause_modal_open():
 		return
-	if _paused_by_modal and controller != null:
+	if _paused_by_modal and scope != null:
 		_paused_by_modal = false
-		controller.set_paused(false)
+		scope.combat.set_paused(false)
 
 func _on_battle_modal_closed() -> void:
 	_sync_modal_pause()
@@ -1030,25 +1030,25 @@ func _close_settings_modal() -> void:
 
 func _open_meta_shrine() -> void:
 	_pause_for_modals()
-	if controller != null and controller.meta_profile != null:
-		meta_overlay.open(controller.meta_profile)
+	if scope != null and scope.state.meta_profile != null:
+		meta_overlay.open(scope.state.meta_profile)
 	else:
 		meta_overlay.open(SaveManager.current_profile)
 
 func _open_codex() -> void:
 	_pause_for_modals()
-	if controller != null and controller.meta_profile != null:
-		codex_overlay.open(controller.meta_profile, controller)
+	if scope != null and scope.state.meta_profile != null:
+		codex_overlay.open(scope.state.meta_profile, scope)
 	else:
-		codex_overlay.open(SaveManager.current_profile, controller)
+		codex_overlay.open(SaveManager.current_profile, scope)
 
 func _toggle_bgm() -> void:
 	MobileUX.haptic_tap()
 	if SoundManager == null:
 		return
 	var is_muted := SoundManager.toggle_bgm_mute()
-	if controller != null and controller.meta_profile != null:
-		controller.meta_profile.bgm_muted = is_muted
+	if scope != null and scope.state.meta_profile != null:
+		scope.state.meta_profile.bgm_muted = is_muted
 		emit_signal("meta_profile_changed")
 	refresh_ui()
 
@@ -1057,8 +1057,8 @@ func _toggle_sfx() -> void:
 	if SoundManager == null:
 		return
 	var is_muted := SoundManager.toggle_mute()
-	if controller != null and controller.meta_profile != null:
-		controller.meta_profile.sfx_muted = is_muted
+	if scope != null and scope.state.meta_profile != null:
+		scope.state.meta_profile.sfx_muted = is_muted
 		emit_signal("meta_profile_changed")
 	refresh_ui()
 
@@ -1083,11 +1083,11 @@ func _on_tower_selected(instance_id: int) -> void:
 		MobileUX.pop_in(inspector_card, 0.14)
 
 func _refresh_inspector_card() -> void:
-	if controller == null or _insp_tower_id == -1:
+	if scope == null or _insp_tower_id == -1:
 		inspector_card.visible = false
 		_sync_bottom_dock_visibility()
 		return
-	var t := controller.get_tower_by_id(_insp_tower_id)
+	var t := scope.state.get_tower_by_id(_insp_tower_id)
 	if t == null:
 		_insp_tower_id = -1
 		inspector_card.visible = false
@@ -1111,8 +1111,8 @@ func _refresh_inspector_card() -> void:
 		insp_kanji_fallback.text = sd.kanji_seal
 		insp_kanji_fallback.add_theme_color_override("font_color", sd.ink_color)
 
-	var dmg: float = controller.get_tower_effective_damage(t)
-	var dps: float = controller.get_tower_effective_dps(t)
+	var dmg: float = scope.economy.get_tower_effective_damage(t)
+	var dps: float = scope.economy.get_tower_effective_dps(t)
 	var inf_tag: String = "・注靈+%d" % t.infuse_level if t.infuse_level > 0 else ""
 	var cand_tag: String = "・候選" if t.is_candidate else ""
 	lbl_insp_title.text = "【%s】%s（%s%s%s）" % [sd.kanji_seal, sd.display_name, Enums.tier_name(t.tier), inf_tag, cand_tag]
@@ -1122,11 +1122,11 @@ func _refresh_inspector_card() -> void:
 	btn_insp_priority.visible = not t.is_candidate
 	btn_insp_priority.text = "索敵：%s" % Enums.target_priority_name(t.target_priority)
 	if btn_insp_cancel != null:
-		btn_insp_cancel.visible = t.is_candidate and controller.can_cancel_candidate(t.instance_id)
+		btn_insp_cancel.visible = t.is_candidate and scope.build_pick.can_cancel_candidate(t.instance_id)
 
 	if btn_insp_infuse != null:
 		var inf_cost: int = GameDatabase.get_tower_infuse_cost(t.infuse_level)
-		var can_inf: bool = controller.can_infuse_tower(t.instance_id)
+		var can_inf: bool = scope.economy.can_infuse_tower(t.instance_id)
 		btn_insp_infuse.visible = not t.is_candidate
 		btn_insp_infuse.text = "注靈+%d ◆%d" % [t.infuse_level + 1, inf_cost]
 		btn_insp_infuse.disabled = not can_inf
@@ -1139,7 +1139,7 @@ func _refresh_inspector_card() -> void:
 			btn_insp_infuse.remove_theme_color_override("font_color")
 
 	_insp_craft_recipe_id = ""
-	var eval := controller.evaluate_current_recipes()
+	var eval := scope.economy.evaluate_current_recipes()
 	for entry in eval["craftable"]:
 		if entry["matched_ids"].has(t.instance_id):
 			_insp_craft_recipe_id = entry["recipe"].id
@@ -1190,9 +1190,9 @@ func _reposition_place_bubble() -> void:
 	place_bubble.position = Vector2(x, y)
 
 func _on_board_candidate_clicked(instance_id: int) -> void:
-	if controller != null and controller.phase == Enums.RunPhase.PICK:
+	if scope != null and scope.state.phase == Enums.RunPhase.PICK:
 		MobileUX.haptic_confirm()
-		controller.keep_candidate(instance_id)
+		scope.build_pick.keep_candidate(instance_id)
 
 func _on_board_view_changed(zoom_val: float) -> void:
 	if btn_recenter != null:
@@ -1201,16 +1201,16 @@ func _on_board_view_changed(zoom_val: float) -> void:
 
 func _on_run_finished(victory: bool, magatama_earned: int) -> void:
 	if result_overlay != null:
-		result_overlay.show_result(controller, victory, magatama_earned)
+		result_overlay.show_result(scope, victory, magatama_earned)
 
 func _on_wave_cleared_tutorial(cleared_wave: int) -> void:
-	if cleared_wave >= 1 and controller != null and controller.meta_profile != null and not controller.meta_profile.tutorial_completed:
+	if cleared_wave >= 1 and scope != null and scope.state.meta_profile != null and not scope.state.meta_profile.tutorial_completed:
 		_dismiss_tutorial()
 
 func _dismiss_tutorial() -> void:
 	MobileUX.haptic_tap()
-	if controller != null and controller.meta_profile != null:
-		controller.meta_profile.tutorial_completed = true
+	if scope != null and scope.state.meta_profile != null:
+		scope.state.meta_profile.tutorial_completed = true
 		emit_signal("meta_profile_changed")
 	if tutorial_banner != null:
 		tutorial_banner.visible = false
@@ -1220,9 +1220,9 @@ func _append_log(msg: String) -> void:
 		_lbl_log.append_text(msg + "\n")
 
 func _sync_bottom_dock_visibility() -> void:
-	if controller == null:
+	if scope == null:
 		return
-	var is_pick := (controller.phase == Enums.RunPhase.PICK)
+	var is_pick := (scope.state.phase == Enums.RunPhase.PICK)
 	var is_insp := (inspector_card != null and inspector_card.visible)
 	if _pick_dock != null:
 		_pick_dock.visible = is_pick and not is_insp
@@ -1230,28 +1230,28 @@ func _sync_bottom_dock_visibility() -> void:
 		_action_dock.visible = not is_pick and not is_insp
 
 func _update_phase_chip_label() -> void:
-	if controller == null or _lbl_phase_chip == null or _phase_chip == null:
+	if scope == null or _lbl_phase_chip == null or _phase_chip == null:
 		return
-	var cands := controller.get_candidates()
+	var cands := scope.state.get_candidates()
 	var chip_col := SumiTheme.COL_VERMILION
-	var sec: int = maxi(0, ceili(controller.build_countdown))
-	match controller.phase:
+	var sec: int = maxi(0, ceili(scope.state.build_countdown))
+	match scope.state.phase:
 		Enums.RunPhase.BUILD:
 			_lbl_phase_chip.text = (
 				"佈陣 %d/4 (%ds)" % [cands.size(), sec]
-				if controller.auto_countdown_enabled
+				if scope.state.auto_countdown_enabled
 				else "佈陣 %d/4" % cands.size()
 			)
-			chip_col = SumiTheme.COL_VERMILION if (controller.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_INDIGO
+			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_INDIGO
 		Enums.RunPhase.PICK:
 			_lbl_phase_chip.text = (
 				"五選一 (%ds)" % sec
-				if controller.auto_countdown_enabled
+				if scope.state.auto_countdown_enabled
 				else "五選一"
 			)
-			chip_col = SumiTheme.COL_VERMILION if (controller.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_GOLD
+			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_GOLD
 		Enums.RunPhase.COMBAT:
-			_lbl_phase_chip.text = "暫停中" if controller.is_paused else "夜行中"
+			_lbl_phase_chip.text = "暫停中" if scope.state.is_paused else "夜行中"
 			chip_col = SumiTheme.COL_VERMILION
 		Enums.RunPhase.VICTORY:
 			_lbl_phase_chip.text = "大捷"
@@ -1262,53 +1262,53 @@ func _update_phase_chip_label() -> void:
 	_phase_chip.add_theme_stylebox_override("panel", SumiTheme.make_box(chip_col, chip_col.darkened(0.2), 1, 10, 6))
 
 func refresh_ui() -> void:
-	if controller == null or controller.map_data == null:
+	if scope == null or scope.state.map_data == null:
 		return
 
-	var mag := controller.meta_profile.magatama if controller.meta_profile != null else 0
-	var cands := controller.get_candidates()
+	var mag := scope.state.meta_profile.magatama if scope.state.meta_profile != null else 0
+	var cands := scope.state.get_candidates()
 
 	# Top-left status pill
-	var wave_str := "W%d 無盡" % controller.wave_number if controller.endless_mode else "W%d/%d" % [controller.wave_number, GameDatabase.STANDARD_MAX_WAVE]
+	var wave_str := "W%d 無盡" % scope.state.wave_number if scope.state.endless_mode else "W%d/%d" % [scope.state.wave_number, GameDatabase.STANDARD_MAX_WAVE]
 	_lbl_wave.text = wave_str
-	_lbl_hp.text = "♥ %d" % controller.shrine_hp
-	_lbl_spirit.text = "◆ %d" % controller.spirit
+	_lbl_hp.text = "♥ %d" % scope.state.shrine_hp
+	_lbl_spirit.text = "◆ %d" % scope.state.spirit
 	_lbl_magatama.text = "◇ %d" % mag
 
 	if _lbl_seed != null:
-		if controller.map_data.is_random and controller.map_data.map_seed > 0:
+		if scope.state.map_data.is_random and scope.state.map_data.map_seed > 0:
 			_lbl_seed.visible = true
-			_lbl_seed.text = "%s ×%.2f" % [controller.map_data.seed_code(), controller.map_data.magatama_multiplier]
+			_lbl_seed.text = "%s ×%.2f" % [scope.state.map_data.seed_code(), scope.state.map_data.magatama_multiplier]
 		else:
 			_lbl_seed.visible = false
 
 	if _lbl_settings_map_info != null:
-		var mode_txt := Enums.run_mode_name(controller.run_mode)
-		if controller.map_data.is_random and controller.map_data.map_seed > 0:
+		var mode_txt := Enums.run_mode_name(scope.state.run_mode)
+		if scope.state.map_data.is_random and scope.state.map_data.map_seed > 0:
 			_lbl_settings_map_info.text = "%s ｜ 種子碼 %s ｜ 勾玉倍率 ×%.2f" % [
 				mode_txt,
-				controller.map_data.seed_code(),
-				controller.map_data.magatama_multiplier,
+				scope.state.map_data.seed_code(),
+				scope.state.map_data.magatama_multiplier,
 			]
 		else:
-			_lbl_settings_map_info.text = "%s ｜ %s" % [mode_txt, controller.map_data.display_name]
+			_lbl_settings_map_info.text = "%s ｜ %s" % [mode_txt, scope.state.map_data.display_name]
 
-	_last_shown_countdown_sec = maxi(0, ceili(controller.build_countdown))
+	_last_shown_countdown_sec = maxi(0, ceili(scope.state.build_countdown))
 	_update_phase_chip_label()
 
 	# Top-right controls
-	btn_speed.text = "%dx" % int(controller.battle_speed)
-	var is_combat := (controller.phase == Enums.RunPhase.COMBAT)
+	btn_speed.text = "%dx" % int(scope.state.battle_speed)
+	var is_combat := (scope.state.phase == Enums.RunPhase.COMBAT)
 	btn_pause.visible = is_combat
-	btn_pause.text = "繼續" if controller.is_paused else "暫停"
-	if controller.is_paused and is_combat:
+	btn_pause.text = "繼續" if scope.state.is_paused else "暫停"
+	if scope.state.is_paused and is_combat:
 		SumiTheme.style_pill_button(btn_pause, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION.darkened(0.2), Color("#FAF6EE"))
 	else:
 		SumiTheme.style_pill_button(btn_pause)
 
 	if btn_auto_wave != null:
-		btn_auto_wave.text = "倒數:開" if controller.auto_countdown_enabled else "倒數:關"
-		if controller.auto_countdown_enabled:
+		btn_auto_wave.text = "倒數:開" if scope.state.auto_countdown_enabled else "倒數:關"
+		if scope.state.auto_countdown_enabled:
 			SumiTheme.style_pill_button(btn_auto_wave, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.darkened(0.2), Color("#FAF6EE"))
 		else:
 			SumiTheme.style_pill_button(btn_auto_wave)
@@ -1319,7 +1319,7 @@ func refresh_ui() -> void:
 
 	# Refresh recipe highlight if active
 	if not _active_highlight_recipe_id.is_empty():
-		var ids := controller.get_recipe_matching_tower_ids(_active_highlight_recipe_id)
+		var ids := scope.economy.get_recipe_matching_tower_ids(_active_highlight_recipe_id)
 		if board_view != null:
 			board_view.set_highlighted_recipe_towers(ids)
 		btn_clear_hl.visible = not ids.is_empty()
@@ -1328,14 +1328,14 @@ func refresh_ui() -> void:
 
 	# Onboarding banner (Wave 1 only)
 	var show_tut := (
-		controller.meta_profile != null
-		and not controller.meta_profile.tutorial_completed
-		and controller.wave_number == 1
-		and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK or controller.phase == Enums.RunPhase.COMBAT)
+		scope.state.meta_profile != null
+		and not scope.state.meta_profile.tutorial_completed
+		and scope.state.wave_number == 1
+		and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK or scope.state.phase == Enums.RunPhase.COMBAT)
 	)
 	tutorial_banner.visible = show_tut
 	if show_tut:
-		match controller.phase:
+		match scope.state.phase:
 			Enums.RunPhase.BUILD:
 				lbl_tutorial_text.text = "【引導 1/3】點空格預覽路徑，點浮動「✓ 落子」或連點兩下放滿 4 隻！"
 			Enums.RunPhase.PICK:
@@ -1344,29 +1344,29 @@ func refresh_ui() -> void:
 				lbl_tutorial_text.text = "【引導 3/3】點式神可調索敵與單塔注靈，底部可升結界陣加傷或結印大妖怪！"
 
 	# Air-wave forecast pill
-	var upcoming := controller.get_upcoming_wave()
-	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
+	var upcoming := scope.combat.get_upcoming_wave()
+	if upcoming != null and upcoming.is_flying and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK):
 		lbl_air_warning_text.text = "空軍預警：第 %d 波「%s」將無視石燈直線飛越！" % [upcoming.wave_number, upcoming.enemy_name]
 		lbl_air_warning.visible = true
 	else:
 		lbl_air_warning.visible = false
 
 	# Bottom action dock controls (Global Barrier Array: infinite scaling global damage aura)
-	var up_cost := GameDatabase.get_summon_upgrade_cost(controller.summon_level)
-	var cur_aura_pct: int = int(roundf((GameDatabase.get_barrier_damage_multiplier(controller.summon_level) - 1.0) * 100.0))
-	btn_upgrade_summon.text = "升陣 Lv.%d (+%d%%) ◆%d" % [controller.summon_level, cur_aura_pct, up_cost]
-	btn_upgrade_summon.disabled = controller.spirit < up_cost or controller.phase == Enums.RunPhase.VICTORY or controller.phase == Enums.RunPhase.DEFEAT
+	var up_cost := GameDatabase.get_summon_upgrade_cost(scope.state.summon_level)
+	var cur_aura_pct: int = int(roundf((GameDatabase.get_barrier_damage_multiplier(scope.state.summon_level) - 1.0) * 100.0))
+	btn_upgrade_summon.text = "升陣 Lv.%d (+%d%%) ◆%d" % [scope.state.summon_level, cur_aura_pct, up_cost]
+	btn_upgrade_summon.disabled = scope.state.spirit < up_cost or scope.state.phase == Enums.RunPhase.VICTORY or scope.state.phase == Enums.RunPhase.DEFEAT
 
 	if btn_undo_candidate != null:
-		btn_undo_candidate.visible = (controller.phase == Enums.RunPhase.BUILD and not cands.is_empty())
+		btn_undo_candidate.visible = (scope.state.phase == Enums.RunPhase.BUILD and not cands.is_empty())
 
 	if btn_skip_wave != null:
-		btn_skip_wave.visible = (controller.phase == Enums.RunPhase.BUILD)
-		var comp: int = controller.get_skip_build_compensation()
+		btn_skip_wave.visible = (scope.state.phase == Enums.RunPhase.BUILD)
+		var comp: int = scope.build_pick.get_skip_build_compensation()
 		btn_skip_wave.text = "開戰 +◆%d" % comp if comp > 0 else "直接開戰"
 
-	btn_remove_lantern.visible = not is_combat and controller.phase != Enums.RunPhase.VICTORY and controller.phase != Enums.RunPhase.DEFEAT
-	btn_remove_lantern.disabled = controller.spirit < GameDatabase.LANTERN_REMOVE_COST
+	btn_remove_lantern.visible = not is_combat and scope.state.phase != Enums.RunPhase.VICTORY and scope.state.phase != Enums.RunPhase.DEFEAT
+	btn_remove_lantern.disabled = scope.state.spirit < GameDatabase.LANTERN_REMOVE_COST
 	if board_view != null and board_view.remove_lantern_mode:
 		btn_remove_lantern.text = "取消拆燈"
 		SumiTheme.style_accent_button(btn_remove_lantern, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
@@ -1377,7 +1377,7 @@ func refresh_ui() -> void:
 		btn_remove_lantern.remove_theme_stylebox_override("pressed")
 		btn_remove_lantern.remove_theme_color_override("font_color")
 
-	btn_endless.visible = (controller.phase == Enums.RunPhase.VICTORY)
+	btn_endless.visible = (scope.state.phase == Enums.RunPhase.VICTORY)
 
 	# Build PICK phase Q-Chibi card dock
 	_rebuild_pick_cards(cands)
@@ -1392,16 +1392,16 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 	for c in _pick_cards_row.get_children():
 		_pick_cards_row.remove_child(c)
 		c.queue_free()
-	if controller == null or controller.phase != Enums.RunPhase.PICK:
+	if scope == null or scope.state.phase != Enums.RunPhase.PICK:
 		return
 
-	if controller.rerolls_remaining > 0:
-		_btn_reroll.text = "改命\n(%d次)" % controller.rerolls_remaining
+	if scope.state.rerolls_remaining > 0:
+		_btn_reroll.text = "改命\n(%d次)" % scope.state.rerolls_remaining
 		_btn_reroll.disabled = false
 		SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 12)
 	else:
-		var sp_cost: int = controller.get_next_reroll_spirit_cost()
-		var can_sp_reroll: bool = controller.can_reroll_candidates()
+		var sp_cost: int = scope.build_pick.get_next_reroll_spirit_cost()
+		var can_sp_reroll: bool = scope.build_pick.can_reroll_candidates()
 		_btn_reroll.text = "靈力重抽\n◆%d" % sp_cost
 		_btn_reroll.disabled = not can_sp_reroll
 		if can_sp_reroll:
@@ -1413,7 +1413,7 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 			_btn_reroll.remove_theme_color_override("font_color")
 
 	# Same-round merge cards first (highlighted in gold!)
-	var merges := SynthesisEngine.get_same_round_merge_options(cands)
+	var merges := SynthesisService.get_same_round_merge_options(cands)
 	for m in merges:
 		var sd: ShikigamiData = GameDatabase.shikigami_by_id[m["shikigami_id"]]
 		var to_tier: int = int(m["to_tier"])
@@ -1427,7 +1427,7 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 			SumiTheme.COL_GOLD,
 			func():
 				MobileUX.haptic_heavy()
-				controller.same_round_merge(target_id, steps)
+				scope.build_pick.same_round_merge(target_id, steps)
 		)
 		_pick_cards_row.add_child(card_btn)
 
@@ -1442,7 +1442,7 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 			Enums.tier_color(cand.tier),
 			func():
 				MobileUX.haptic_confirm()
-				controller.keep_candidate(cid)
+				scope.build_pick.keep_candidate(cid)
 		)
 		_pick_cards_row.add_child(card_btn)
 
@@ -1512,8 +1512,8 @@ func _clear_recipe_list() -> void:
 
 func _recipe_ingredient_status(recipe: RecipeData) -> String:
 	var matched_ids: Array[int] = []
-	if controller != null:
-		matched_ids = controller.get_recipe_matching_tower_ids(recipe.id)
+	if scope != null:
+		matched_ids = scope.economy.get_recipe_matching_tower_ids(recipe.id)
 	var used_check: Array[int] = []
 	var parts: PackedStringArray = []
 	for ing in recipe.ingredients:
@@ -1522,11 +1522,11 @@ func _recipe_ingredient_status(recipe: RecipeData) -> String:
 		var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
 		var sname := sd.display_name if sd != null else sid
 		var has_it := false
-		if controller != null:
+		if scope != null:
 			for tid in matched_ids:
 				if used_check.has(tid):
 					continue
-				var tw := controller.get_tower_by_id(tid)
+				var tw := scope.state.get_tower_by_id(tid)
 				if tw != null and tw.shikigami_id == sid and tw.tier >= tier:
 					has_it = true
 					used_check.append(tid)
@@ -1537,9 +1537,9 @@ func _recipe_ingredient_status(recipe: RecipeData) -> String:
 
 func _rebuild_recipe_panel() -> void:
 	_clear_recipe_list()
-	if controller == null:
+	if scope == null:
 		return
-	var eval := controller.evaluate_current_recipes()
+	var eval := scope.economy.evaluate_current_recipes()
 	var shown_ids: Dictionary = {}
 
 	for entry in eval["craftable"]:
@@ -1563,7 +1563,7 @@ func _rebuild_recipe_panel() -> void:
 		SumiTheme.style_accent_button(b, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 		b.pressed.connect(func():
 			MobileUX.haptic_heavy()
-			controller.synthesize_recipe(r.id)
+			scope.economy.synthesize_recipe(r.id)
 		)
 		card.add_child(b)
 
@@ -1602,8 +1602,8 @@ func _rebuild_recipe_panel() -> void:
 		_box_recipes.add_child(b_m)
 
 	var unlocked: Array[String] = (
-		controller.meta_profile.unlocked_recipes
-		if controller.meta_profile != null
+		scope.state.meta_profile.unlocked_recipes
+		if scope.state.meta_profile != null
 		else GameDatabase.get_default_unlocked_recipe_ids()
 	)
 	for recipe in GameDatabase.recipes_ordered:
@@ -1618,7 +1618,7 @@ func _rebuild_recipe_panel() -> void:
 		b_rest.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b_rest.add_theme_font_size_override("font_size", 12)
 		b_rest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var rest_ids: Array[int] = controller.get_recipe_matching_tower_ids(rest_recipe.id)
+		var rest_ids: Array[int] = scope.economy.get_recipe_matching_tower_ids(rest_recipe.id)
 		b_rest.pressed.connect(func():
 			MobileUX.haptic_tap()
 			_on_highlight_recipe_requested(rest_recipe.id, rest_ids)

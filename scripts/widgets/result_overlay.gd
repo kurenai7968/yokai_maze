@@ -26,8 +26,8 @@ func _get_card_panel_style() -> StyleBox:
 func _get_pop_duration() -> float:
 	return 0.20
 
-func show_result(controller: RunController, victory: bool, magatama_earned: int) -> void:
-	if controller == null:
+func show_result(scope: BattleScope, victory: bool, magatama_earned: int) -> void:
+	if scope == null:
 		return
 	MobileUX.haptic_heavy()
 
@@ -38,10 +38,10 @@ func show_result(controller: RunController, victory: bool, magatama_earned: int)
 		_lbl_banner.text = "【結界破碎・再接再厲】"
 		_lbl_banner.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 
-	var map_name: String = controller.map_data.display_name if controller.map_data != null else ""
-	var total_mag: int = controller.meta_profile.magatama if controller.meta_profile != null else 0
-	var cleared_waves: int = controller.wave_number if victory else maxi(0, controller.wave_number - 1)
-	var mult: float = controller.map_data.magatama_multiplier if controller.map_data != null else 1.0
+	var map_name: String = scope.state.map_data.display_name if scope.state.map_data != null else ""
+	var total_mag: int = scope.state.meta_profile.magatama if scope.state.meta_profile != null else 0
+	var cleared_waves: int = scope.state.wave_number if victory else maxi(0, scope.state.wave_number - 1)
+	var mult: float = scope.state.map_data.magatama_multiplier if scope.state.map_data != null else 1.0
 	var mult_badge: String = "（×%.2f）" % mult if mult > 1.0 else ""
 	_lbl_summary.text = "結界：%s ｜ 通過波次：第 %d 波 ｜ 獲得勾玉：+%d%s（總持有 %d）" % [
 		map_name,
@@ -51,8 +51,8 @@ func show_result(controller: RunController, victory: bool, magatama_earned: int)
 		total_mag,
 	]
 
-	_btn_endless.visible = victory and (controller.phase == Enums.RunPhase.VICTORY)
-	_rebuild_mvp_list(controller)
+	_btn_endless.visible = victory and (scope.state.phase == Enums.RunPhase.VICTORY)
+	_rebuild_mvp_list(scope)
 	_show_modal_card()
 
 func hide_overlay() -> void:
@@ -130,11 +130,11 @@ func _build_card_content(root: VBoxContainer) -> void:
 	)
 	btn_row.add_child(btn_menu)
 
-func _rebuild_mvp_list(controller: RunController) -> void:
+func _rebuild_mvp_list(scope: BattleScope) -> void:
 	for c in _mvp_list.get_children():
 		c.queue_free()
 
-	var mvps := controller.get_mvp_towers(4)
+	var mvps := scope.state.get_mvp_towers(4)
 	if mvps.is_empty():
 		var empty := Label.new()
 		empty.text = "（本局尚無式神傷害紀錄）"
@@ -143,7 +143,7 @@ func _rebuild_mvp_list(controller: RunController) -> void:
 		return
 
 	var total_all: float = 0.0
-	for t in controller.get_permanent_towers():
+	for t in scope.state.get_permanent_towers():
 		total_all += t.total_damage_dealt
 	var top_dmg: float = maxf(1.0, mvps[0].total_damage_dealt)
 

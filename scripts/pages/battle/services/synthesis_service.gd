@@ -1,4 +1,4 @@
-class_name SynthesisEngine
+class_name SynthesisService
 extends RefCounted
 
 # Returns Array of Dictionaries:

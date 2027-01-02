@@ -12,7 +12,7 @@ const MIN_ZOOM: float = 1.0
 const MAX_ZOOM: float = 2.0
 const DRAG_THRESHOLD_PX: float = 10.0
 
-var controller: RunController
+var scope: BattleScope
 var remove_lantern_mode: bool = false
 var pending_cell: Vector2i = Vector2i(-1, -1)
 var pending_preview: Dictionary = {}
@@ -56,13 +56,13 @@ var _hud_margin_bottom: float = 92.0
 func _ready() -> void:
 	clip_contents = true
 
-func bind_controller(p_controller: RunController) -> void:
-	controller = p_controller
-	controller.state_changed.connect(_on_state_changed)
-	controller.combat_vfx.connect(_on_combat_vfx)
-	controller.cell_vfx.connect(_on_cell_vfx)
-	controller.tower_attacked.connect(_on_tower_attacked)
-	controller.boss_incoming.connect(_on_boss_incoming)
+func bind_scope(p_scope: BattleScope) -> void:
+	scope = p_scope
+	scope.events.state_changed.connect(_on_state_changed)
+	scope.events.combat_vfx.connect(_on_combat_vfx)
+	scope.events.cell_vfx.connect(_on_cell_vfx)
+	scope.events.tower_attacked.connect(_on_tower_attacked)
+	scope.events.boss_incoming.connect(_on_boss_incoming)
 	clear_pending()
 	select_tower(-1)
 	reset_view()
@@ -105,9 +105,9 @@ func get_cell_global_rect(cell: Vector2i) -> Rect2:
 	return Rect2(global_position + local_pos, Vector2(_cell_size, _cell_size))
 
 func _clamp_pan() -> void:
-	if controller == null or controller.map_data == null:
+	if scope == null or scope.state.map_data == null:
 		return
-	var g := controller.map_data.grid_size
+	var g := scope.state.map_data.grid_size
 	var avail_w: float = maxf(64.0, size.x - _hud_margin_left - _hud_margin_right)
 	var avail_h: float = maxf(64.0, size.y - _hud_margin_top - _hud_margin_bottom)
 	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
@@ -142,25 +142,25 @@ func clear_recipe_highlights() -> void:
 		queue_redraw()
 
 func confirm_pending_placement() -> bool:
-	if controller == null or pending_cell.x < 0:
+	if scope == null or pending_cell.x < 0:
 		return false
 	if not bool(pending_preview.get("valid", false)):
 		MobileUX.haptic_error()
 		return false
-	var placed := controller.place_candidate(pending_cell)
+	var placed := scope.build_pick.place_candidate(pending_cell)
 	if placed != null:
 		MobileUX.haptic_confirm()
 	clear_pending()
 	return placed != null
 
 func _on_state_changed() -> void:
-	if controller != null and controller.phase != Enums.RunPhase.BUILD:
+	if scope != null and scope.state.phase != Enums.RunPhase.BUILD:
 		if pending_cell.x >= 0:
 			clear_pending()
-	if controller != null and controller.phase == Enums.RunPhase.COMBAT:
+	if scope != null and scope.state.phase == Enums.RunPhase.COMBAT:
 		remove_lantern_mode = false
-	if controller != null and selected_tower_id != -1:
-		if controller.get_tower_by_id(selected_tower_id) == null:
+	if scope != null and selected_tower_id != -1:
+		if scope.state.get_tower_by_id(selected_tower_id) == null:
 			select_tower(-1)
 	queue_redraw()
 
@@ -234,16 +234,16 @@ func _show_center_banner(main_txt: String, sub_txt: String, col: Color, duration
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if controller == null:
+	if scope == null:
 		return
 	var needs_redraw: bool = false
 	_anim_time += delta
 
-	if controller.phase == Enums.RunPhase.COMBAT:
-		controller.step_combat(delta)
+	if scope.state.phase == Enums.RunPhase.COMBAT:
+		scope.combat.step_combat(delta)
 		needs_redraw = true
-	elif controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK:
-		controller.step_build_countdown(delta)
+	elif scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK:
+		scope.build_pick.step_build_countdown(delta)
 
 	if not highlighted_recipe_tower_ids.is_empty():
 		needs_redraw = true
@@ -300,9 +300,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _compute_layout() -> void:
-	if controller == null or controller.map_data == null:
+	if scope == null or scope.state.map_data == null:
 		return
-	var g := controller.map_data.grid_size
+	var g := scope.state.map_data.grid_size
 	var avail_w: float = maxf(64.0, size.x - _hud_margin_left - _hud_margin_right)
 	var avail_h: float = maxf(64.0, size.y - _hud_margin_top - _hud_margin_bottom)
 	var base_cs := floorf(minf(avail_w / float(g.x), avail_h / float(g.y)))
@@ -326,7 +326,7 @@ func _screen_to_cell(local_pos: Vector2) -> Vector2i:
 	return Vector2i(int(floorf(rel.x)), int(floorf(rel.y)))
 
 func _gui_input(event: InputEvent) -> void:
-	if controller == null or controller.map_data == null:
+	if scope == null or scope.state.map_data == null:
 		return
 
 	# Trackpad / mobile pinch gesture
@@ -383,7 +383,7 @@ func _gui_input(event: InputEvent) -> void:
 				if not was_drag and _active_touches.size() < 2:
 					_compute_layout()
 					var cell := _screen_to_cell(event.position)
-					if not controller.map_data.is_in_bounds(cell):
+					if not scope.state.map_data.is_in_bounds(cell):
 						select_tower(-1)
 						clear_pending()
 						return
@@ -402,13 +402,13 @@ func _gui_input(event: InputEvent) -> void:
 func _handle_cell_tap(cell: Vector2i) -> void:
 	# Lantern removal mode (blocked automatically during COMBAT)
 	if remove_lantern_mode:
-		if controller.remove_stone_lantern(cell):
+		if scope.economy.remove_stone_lantern(cell):
 			remove_lantern_mode = false
 		return
 
 	# Clicking any existing permanent tower (or unfinalized candidate during BUILD) selects it for inspection
-	var existing_tower := controller.get_tower_at(cell)
-	if existing_tower != null and (not existing_tower.is_candidate or controller.phase == Enums.RunPhase.BUILD):
+	var existing_tower := scope.state.get_tower_at(cell)
+	if existing_tower != null and (not existing_tower.is_candidate or scope.state.phase == Enums.RunPhase.BUILD):
 		clear_pending()
 		select_tower(existing_tower.instance_id)
 		MobileUX.haptic_tap()
@@ -416,14 +416,14 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 			SoundManager.play("tap")
 		return
 
-	if controller.phase == Enums.RunPhase.BUILD:
+	if scope.state.phase == Enums.RunPhase.BUILD:
 		select_tower(-1)
 		# Two-step placement: 1st tap previews path & step delta; 2nd tap on same valid cell confirms
 		if cell == pending_cell and bool(pending_preview.get("valid", false)):
 			confirm_pending_placement()
 		else:
 			pending_cell = cell
-			pending_preview = controller.preview_place_candidate(cell)
+			pending_preview = scope.build_pick.preview_place_candidate(cell)
 			var ok := bool(pending_preview.get("valid", false))
 			if ok:
 				MobileUX.haptic_tap()
@@ -433,7 +433,7 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 				SoundManager.play("tap" if ok else "invalid")
 			emit_signal("pending_cell_changed", pending_cell, pending_preview)
 			queue_redraw()
-	elif controller.phase == Enums.RunPhase.PICK:
+	elif scope.state.phase == Enums.RunPhase.PICK:
 		if existing_tower != null and existing_tower.is_candidate:
 			emit_signal("candidate_clicked", existing_tower.instance_id)
 		else:
@@ -443,10 +443,10 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 		select_tower(-1)
 
 func _draw() -> void:
-	if controller == null or controller.map_data == null:
+	if scope == null or scope.state.map_data == null:
 		return
 	_compute_layout()
-	var g := controller.map_data.grid_size
+	var g := scope.state.map_data.grid_size
 	var font := _get_ui_font()
 
 	# 1. Warm washi paper backdrop with procedural/custom paper texture
@@ -465,7 +465,7 @@ func _draw() -> void:
 		for y in range(g.y):
 			var c := Vector2i(x, y)
 			var rect := Rect2(_board_origin + Vector2(x, y) * _cell_size, Vector2(_cell_size, _cell_size))
-			var ct := controller.pathfinder.get_cell_type(c)
+			var ct := scope.pathfinder.get_cell_type(c)
 			if ct == Enums.CellType.BLOCKED_FIXED:
 				_draw_natural_obstacle(rect)
 			elif ct == Enums.CellType.STONE_LANTERN:
@@ -473,23 +473,23 @@ func _draw() -> void:
 			draw_rect(rect, Color(0.25, 0.22, 0.19, 0.15), false, 1.0)
 
 	# 3. Current ground maze path (ink wash line)
-	var cur_path := controller.pathfinder.compute_full_path()
+	var cur_path := scope.pathfinder.compute_full_path()
 	_draw_grid_polyline(cur_path, Color(0.22, 0.20, 0.18, 0.42), 2.6)
 
 	# 4. Upcoming Air Wave preview line during BUILD / PICK
-	var upcoming := controller.get_upcoming_wave()
-	if upcoming != null and upcoming.is_flying and (controller.phase == Enums.RunPhase.BUILD or controller.phase == Enums.RunPhase.PICK):
-		var fly_path := controller.pathfinder.compute_flying_path()
+	var upcoming := scope.combat.get_upcoming_wave()
+	if upcoming != null and upcoming.is_flying and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK):
+		var fly_path := scope.pathfinder.compute_flying_path()
 		_draw_dashed_grid_polyline(fly_path, Color(0.18, 0.44, 0.65, 0.80), 3.0)
 
 	# 5. Selected tower Attack Range Circle (drawn beneath towers so tokens pop cleanly)
 	if selected_tower_id != -1:
-		var sel := controller.get_tower_by_id(selected_tower_id)
+		var sel := scope.state.get_tower_by_id(selected_tower_id)
 		if sel != null:
 			_draw_selected_tower_range(sel, font)
 
 	# 6. Two-step placement preview path & badge
-	if controller.phase == Enums.RunPhase.BUILD and pending_cell.x >= 0:
+	if scope.state.phase == Enums.RunPhase.BUILD and pending_cell.x >= 0:
 		var p_rect := Rect2(_board_origin + Vector2(pending_cell) * _cell_size, Vector2(_cell_size, _cell_size))
 		if bool(pending_preview.get("valid", false)):
 			var new_path: PackedVector2Array = pending_preview["new_path"]
@@ -505,15 +505,15 @@ func _draw() -> void:
 			draw_line(Vector2(p_rect.end.x - 6, p_rect.position.y + 6), Vector2(p_rect.position.x + 6, p_rect.end.y - 6), Color("#B02020"), 3.0)
 
 	# 7. Waypoints (Spawn, Torii Checkpoints, Shrine Goal)
-	_draw_waypoint(controller.map_data.spawn_cell, "入", Color("#2A547D"), font, "")
+	_draw_waypoint(scope.state.map_data.spawn_cell, "入", Color("#2A547D"), font, "")
 	var cp_labels: Array[String] = ["一", "二", "三", "四", "五"]
-	for i in range(controller.map_data.checkpoints.size()):
+	for i in range(scope.state.map_data.checkpoints.size()):
 		var lbl: String = cp_labels[i] if i < cp_labels.size() else str(i + 1)
-		_draw_waypoint(controller.map_data.checkpoints[i], lbl, Color("#C43B2B"), font, "torii")
-	_draw_waypoint(controller.map_data.goal_cell, "社", Color("#B58900"), font, "shrine")
+		_draw_waypoint(scope.state.map_data.checkpoints[i], lbl, Color("#C43B2B"), font, "torii")
+	_draw_waypoint(scope.state.map_data.goal_cell, "社", Color("#B58900"), font, "shrine")
 
 	# 8. Shikigami Towers & Candidates
-	for t in controller.towers:
+	for t in scope.state.towers:
 		_draw_tower(t, font)
 
 	# 9. Cell bursts (place ripples / merge / Great Yokai synthesis seal)
@@ -521,7 +521,7 @@ func _draw() -> void:
 		_draw_cell_burst(b, font)
 
 	# 10. Enemies
-	for e in controller.enemies:
+	for e in scope.state.enemies:
 		if not e.alive:
 			continue
 		_draw_enemy(e)
@@ -575,7 +575,7 @@ func _draw_stone_lantern(rect: Rect2) -> void:
 		draw_rect(rect.grow(-4.0), Color("#423F3B"), true)
 		draw_rect(rect.grow(-7.5), Color("#635E56"), false, 1.4)
 		draw_circle(center, w * 0.38, Color(0.95, 0.84, 0.58, 0.65))
-	if remove_lantern_mode and controller.phase != Enums.RunPhase.COMBAT:
+	if remove_lantern_mode and scope.state.phase != Enums.RunPhase.COMBAT:
 		draw_rect(rect.grow(-2.0), Color("#C43B2B"), false, 2.6)
 
 func _draw_selected_tower_range(t: TowerInstance, font: Font) -> void:

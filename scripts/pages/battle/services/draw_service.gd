@@ -1,13 +1,26 @@
-class_name DrawEngine
+class_name DrawService
 extends RefCounted
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 # Optional queue for Debug / deterministic testing: [{"shikigami_id": String, "tier": int}]
 var forced_queue: Array[Dictionary] = []
+var data_repo: GameDataRepository
+var balance: BalanceConfig
 
-func _init(p_seed: int = 0) -> void:
-	if p_seed != 0:
-		rng.seed = p_seed
+func _init(seed_val: int = 0, p_data_repo: GameDataRepository = null, p_balance: BalanceConfig = null) -> void:
+	if App != null:
+		App.initialize_if_needed()
+	data_repo = p_data_repo if p_data_repo != null else (App.data_repo if App != null else null)
+	balance = p_balance if p_balance != null else (App.balance if App != null else null)
+	if seed_val != 0:
+		rng.seed = seed_val
+	else:
+		rng.randomize()
+
+func reset(seed_val: int = 0) -> void:
+	forced_queue.clear()
+	if seed_val != 0:
+		rng.seed = seed_val
 	else:
 		rng.randomize()
 
@@ -48,7 +61,7 @@ func roll_one(wave_number: int, base_ids: Array[String], profile: MetaProfile) -
 	}
 
 func _roll_tier(wave_number: int) -> int:
-	var odds: Array = GameDatabase.get_wave_tier_odds(wave_number)
+	var odds: Array = balance.get_wave_tier_odds(wave_number) if balance != null else [0.85, 0.15, 0.0, 0.0]
 	var roll: float = rng.randf()
 	var acc: float = 0.0
 	for i in range(odds.size()):

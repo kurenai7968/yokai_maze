@@ -5,7 +5,7 @@ signal meta_profile_changed
 signal highlight_recipe_requested(recipe_id: String, tower_ids: Array[int])
 
 var _profile: MetaProfile
-var _controller: RunController
+var _scope: BattleScope
 
 var _tabs: TabContainer
 var _scroll_recipes: ScrollContainer
@@ -14,10 +14,10 @@ var _base_list: VBoxContainer
 var _recipe_list: VBoxContainer
 var _lbl_magatama: Label
 
-func open(profile: MetaProfile, controller: RunController = null) -> void:
+func open(profile: MetaProfile, scope: BattleScope = null) -> void:
 	App.initialize_if_needed()
 	_profile = profile if profile != null else App.save_repo.current_profile
-	_controller = controller
+	_scope = scope
 	if _tabs != null:
 		if _tabs.current_tab < 0 or _tabs.current_tab >= _tabs.get_tab_count():
 			_tabs.current_tab = 0
@@ -148,8 +148,8 @@ func _rebuild_recipes_tab() -> void:
 		# Ingredients line with live board possession check when in battle
 		var ing_parts: PackedStringArray = []
 		var matched_ids: Array[int] = []
-		if _controller != null:
-			matched_ids = _controller.get_recipe_matching_tower_ids(recipe.id)
+		if _scope != null:
+			matched_ids = _scope.economy.get_recipe_matching_tower_ids(recipe.id)
 		var used_check: Array[int] = []
 		for ing in recipe.ingredients:
 			var sid: String = ing["shikigami_id"]
@@ -157,11 +157,11 @@ func _rebuild_recipes_tab() -> void:
 			var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
 			var sname := sd.display_name if sd != null else sid
 			var has_it := false
-			if _controller != null:
+			if _scope != null:
 				for tid in matched_ids:
 					if used_check.has(tid):
 						continue
-					var tw := _controller.get_tower_by_id(tid)
+					var tw := _scope.state.get_tower_by_id(tid)
 					if tw != null and tw.shikigami_id == sid and tw.tier >= tier:
 						has_it = true
 						used_check.append(tid)
@@ -194,7 +194,7 @@ func _rebuild_recipes_tab() -> void:
 					refresh()
 			)
 			act_col.add_child(btn_unlock)
-		elif _controller != null:
+		elif _scope != null:
 			var btn_hl := Button.new()
 			if matched_ids.is_empty():
 				btn_hl.text = "場上無材料"
@@ -212,7 +212,7 @@ func _rebuild_recipes_tab() -> void:
 func _rebuild_base_tab() -> void:
 	_clear_vbox(_base_list)
 
-	var tmp_draw := DrawEngine.new()
+	var tmp_draw := DrawService.new()
 	var weights := tmp_draw.get_effective_weights(GameDatabase.base_shikigami_ids, _profile)
 	var total_w: float = 0.0
 	for sid in weights.keys():
