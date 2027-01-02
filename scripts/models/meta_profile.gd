@@ -20,6 +20,7 @@ var reroll_upgrade_level: int = 0           # 0..3 -> 1..4 rerolls per run
 var equipped_talismans: Array[String] = []  # Array of base shikigami_ids
 var sfx_muted: bool = false
 var bgm_muted: bool = false
+var locale: String = ""  # Empty = auto-detect on first boot
 var tutorial_completed: bool = false
 var map_records: Dictionary = {}            # map_id -> {"best_wave": int, "cleared": bool}
 
@@ -192,6 +193,7 @@ func to_dict() -> Dictionary:
 		"equipped_talismans": equipped_talismans.duplicate(),
 		"sfx_muted": sfx_muted,
 		"bgm_muted": bgm_muted,
+		"locale": locale,
 		"tutorial_completed": tutorial_completed,
 		"map_records": map_records.duplicate(true),
 	}
@@ -221,6 +223,7 @@ static func from_dict(d: Dictionary, default_recipes: Array[String]) -> MetaProf
 			p.equipped_talismans.append(str(sid))
 	p.sfx_muted = bool(d.get("sfx_muted", false))
 	p.bgm_muted = bool(d.get("bgm_muted", false))
+	p.locale = str(d.get("locale", ""))
 	p.tutorial_completed = bool(d.get("tutorial_completed", false))
 	var raw_rec = d.get("map_records", {})
 	if typeof(raw_rec) == TYPE_DICTIONARY:

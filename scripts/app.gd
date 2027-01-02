@@ -9,6 +9,7 @@ var save_repo: SaveRepository
 var asset_repo: AssetRepository
 
 var audio: AudioService
+var l10n: L10nService
 var router: AppRouter
 var meta_service: MetaProgressionService
 var map_generator: MapGeneratorService
@@ -34,8 +35,9 @@ func initialize_if_needed() -> void:
 	audio.name = "AudioService"
 	add_child(audio)
 
+	l10n = L10nService.new()
 	router = AppRouter.new(get_tree())
-	meta_service = MetaProgressionService.new(data_repo, save_repo, balance, audio)
+	meta_service = MetaProgressionService.new(data_repo, save_repo, balance, audio, l10n)
 	map_generator = MapGeneratorService.new(balance)
 	meta_service.load_or_create_profile()
 

@@ -17,6 +17,7 @@ const MAPS_JSON_PATH: String = "res://data/maps.json"
 const SHIKIGAMI_JSON_PATH: String = "res://data/shikigami.json"
 const RECIPES_JSON_PATH: String = "res://data/recipes.json"
 const WAVES_JSON_PATH: String = "res://data/waves.json"
+const L10N_DIR: String = "res://data/l10n/"
 
 # Art & font asset directories
 const SHIKIGAMI_SPRITE_DIR: String = "res://assets/sprites/shikigami/"

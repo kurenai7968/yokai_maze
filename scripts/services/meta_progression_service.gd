@@ -7,6 +7,7 @@ var data_repo: GameDataRepository
 var save_repo: SaveRepository
 var balance: BalanceConfig
 var audio: AudioService
+var l10n: L10nService
 
 var current_profile: MetaProfile:
 	get:
@@ -19,16 +20,19 @@ func _init(
 	p_data_repo: GameDataRepository,
 	p_save_repo: SaveRepository,
 	p_balance: BalanceConfig,
-	p_audio: AudioService = null
+	p_audio: AudioService = null,
+	p_l10n: L10nService = null
 ) -> void:
 	data_repo = p_data_repo
 	save_repo = p_save_repo
 	balance = p_balance
 	audio = p_audio
+	l10n = p_l10n
 
 func load_or_create_profile() -> MetaProfile:
 	var profile := save_repo.load_profile()
 	sync_audio_preferences()
+	sync_locale_preference()
 	return profile
 
 func save_profile(profile: MetaProfile = null) -> bool:
@@ -44,6 +48,19 @@ func set_sfx_muted(muted: bool) -> void:
 		current_profile.sfx_muted = muted
 	if audio != null:
 		audio.set_muted(muted)
+	save_profile()
+
+func sync_locale_preference() -> void:
+	if l10n == null:
+		return
+	var saved_code: String = current_profile.locale if current_profile != null else ""
+	l10n.initialize_locale(saved_code)
+
+func set_locale(code: String) -> void:
+	if l10n != null:
+		l10n.set_locale(code, true)
+	if current_profile != null:
+		current_profile.locale = l10n.current_locale if l10n != null else code
 	save_profile()
 
 func set_bgm_muted(muted: bool) -> void:
