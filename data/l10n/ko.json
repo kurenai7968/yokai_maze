@@ -118,6 +118,7 @@
 	"tutorial.step2": "【안내 2/3】하단 카드로 1체 유지(동일 2체 즉시 승급), 나머지는 석등으로 변환!",
 	"tutorial.step3": "【안내 3/3】식신을 눌러 조준·주령 강화, 하단에서 결계진 강화와 대요괴 결인 가능!",
 	"warning.air_wave": "공중 경보: 제{wave}웨이브 「{enemy}」는 석등을 무시하고 직선 비행합니다!",
+	"warning.remove_lantern_mode": "석등 철거 모드: 보드의 석등을 눌러 철거 (◆{cost})",
 
 	"inspector.cancel_replace": "취소·재배치",
 	"inspector.keep_btn": "이 식신 유지",
@@ -140,6 +141,7 @@
 	"recipe.empty": "해금된 레시피 없음 (우측 상단 「도감」 확인)",
 	"recipe.collapse_tooltip": "결인 패널 접기",
 	"recipe.expand_tooltip": "결인 패널 펼치기",
+	"recipe.preview_tooltip": "대요괴 상세 보기",
 
 	"settings.title": "【결계 메뉴】",
 	"settings.map_random_info": "{name} ｜ 시드 {seed} ｜ 곡옥 ×{mult}",

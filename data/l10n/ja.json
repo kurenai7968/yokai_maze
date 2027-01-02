@@ -118,6 +118,7 @@
 	"tutorial.step2": "【案内 2/3】下のカードで1体を選択（同種2体で直合）、残りは石灯籠に変化！",
 	"tutorial.step3": "【案内 3/3】式神タップで照準・注霊強化、下部で陣強化や大妖怪結印が可能！",
 	"warning.air_wave": "空軍警戒：第{wave}波「{enemy}」は石灯を無視して直線飛行します！",
+	"warning.remove_lantern_mode": "撤去モード：盤面の石灯籠をタップして撤去（◆{cost}）",
 
 	"inspector.cancel_replace": "取消・再配置",
 	"inspector.keep_btn": "この式神を残す",
@@ -140,6 +141,7 @@
 	"recipe.empty": "解放済みレシピなし（右上の「図鑑」で確認）",
 	"recipe.collapse_tooltip": "結印パネルを閉じる",
 	"recipe.expand_tooltip": "結印パネルを開く",
+	"recipe.preview_tooltip": "大妖怪の詳細を見る",
 
 	"settings.title": "【結界メニュー】",
 	"settings.map_random_info": "{name} ｜ シード {seed} ｜ 勾玉 ×{mult}",

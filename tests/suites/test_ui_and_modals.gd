@@ -215,6 +215,22 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	assert_true(hud.toast_panel.visible, "Floating toast appears on log_message")
 	assert_eq(hud.get("_lbl_toast").text, "Toast UX Check", "Floating toast displays emitted log message")
 
+	# Remove-lantern mode banner & RecipePreviewModal
+	assert_true(hud.lantern_banner != null and not hud.lantern_banner.visible, "Remove-lantern banner starts hidden")
+	bv_ref.remove_lantern_mode = true
+	hud.refresh_ui()
+	assert_true(hud.lantern_banner.visible, "Remove-lantern banner appears when remove_lantern_mode is active")
+	bv_ref.remove_lantern_mode = false
+	hud.refresh_ui()
+	assert_true(not hud.lantern_banner.visible, "Remove-lantern banner hides when remove_lantern_mode ends")
+
+	assert_true(hud.recipe_preview_modal != null and hud.recipe_preview_modal is ModalBase, "RecipePreviewModal extends ModalBase")
+	rec_panel.emit_signal("preview_requested", "recipe_kyubi")
+	assert_true(hud.recipe_preview_modal.visible, "RecipePanel preview_requested opens RecipePreviewModal")
+	assert_true(rc_toast.state.is_paused, "Opening RecipePreviewModal pauses battle")
+	assert_true(hud.close_top_overlay_if_any(), "close_top_overlay_if_any closes RecipePreviewModal")
+	assert_true(not hud.recipe_preview_modal.visible and not rc_toast.state.is_paused, "Closing RecipePreviewModal restores unpaused state")
+
 	var rc: BattleScope = battle_inst.get("scope")
 	assert_true(rc != null and not rc.state.is_paused, "Fresh battle starts unpaused")
 	hud.call("_open_settings_modal")

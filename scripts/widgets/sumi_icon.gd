@@ -148,3 +148,7 @@ func _draw() -> void:
 			draw_circle(head_c, maxf(1.6, r * 0.16), col)
 			draw_line(head_c + Vector2(-r * 0.32, r * 0.36), c + Vector2(0.0, r * 0.86), col, w, true)
 			draw_line(head_c + Vector2(r * 0.32, r * 0.36), c + Vector2(0.0, r * 0.86), col, w, true)
+		"info":
+			draw_arc(c, r * 0.88, 0.0, TAU, 22, col, w * 0.9, true)
+			draw_circle(c + Vector2(0.0, -r * 0.36), maxf(1.4, w * 0.55), col)
+			draw_line(c + Vector2(0.0, -r * 0.06), c + Vector2(0.0, r * 0.48), col, w, true)

@@ -75,6 +75,9 @@ var tutorial_banner: PanelContainer
 var lbl_tutorial_text: Label
 var lbl_air_warning: PanelContainer
 var lbl_air_warning_text: Label
+var lantern_banner: PanelContainer
+var _lbl_lantern_banner: Label
+var _btn_cancel_lantern_banner: Button
 var toast_panel: PanelContainer
 var _lbl_toast: Label
 var _toast_timer: float = 0.0
@@ -94,6 +97,7 @@ var _bottom_host: VBoxContainer
 var meta_overlay: MetaShrineOverlay
 var codex_overlay: CodexOverlay
 var result_overlay: ResultOverlay
+var recipe_preview_modal: RecipePreviewModal
 
 var _insp_tower_id: int = -1
 var _active_highlight_recipe_id: String = ""
@@ -112,6 +116,8 @@ func _ready() -> void:
 func _on_locale_changed(_locale_code: String = "") -> void:
 	theme = SumiTheme.create_theme()
 	refresh_ui()
+	if recipe_preview_modal != null and recipe_preview_modal.visible:
+		recipe_preview_modal.refresh()
 	if _pending_cell.x >= 0:
 		_on_pending_cell_changed(_pending_cell, _last_preview_info)
 
@@ -121,6 +127,8 @@ func _is_any_modal_open() -> bool:
 	if meta_overlay != null and meta_overlay.visible:
 		return true
 	if codex_overlay != null and codex_overlay.visible:
+		return true
+	if recipe_preview_modal != null and recipe_preview_modal.visible:
 		return true
 	if result_overlay != null and result_overlay.visible:
 		return true
@@ -213,6 +221,7 @@ func _build_ui() -> void:
 	_recipe_panel = RecipePanel.new()
 	_recipe_panel.highlight_requested.connect(_on_highlight_recipe_requested)
 	_recipe_panel.clear_highlight_requested.connect(_clear_recipe_highlight)
+	_recipe_panel.preview_requested.connect(_open_recipe_preview)
 	add_child(_recipe_panel)
 
 	_settings_modal = BattleSettingsModal.new()
@@ -272,6 +281,11 @@ func _build_ui() -> void:
 	codex_overlay.closed.connect(_on_battle_modal_closed)
 	add_child(codex_overlay)
 
+	recipe_preview_modal = RecipePreviewModal.new()
+	recipe_preview_modal.locate_requested.connect(_on_highlight_recipe_requested)
+	recipe_preview_modal.closed.connect(_on_battle_modal_closed)
+	add_child(recipe_preview_modal)
+
 func _build_center_banners() -> void:
 	_banner_stack = VBoxContainer.new()
 	_banner_stack.anchor_left = 0.5
@@ -316,6 +330,34 @@ func _build_center_banners() -> void:
 	lbl_air_warning_text.add_theme_font_size_override("font_size", 15)
 	lbl_air_warning_text.add_theme_color_override("font_color", SumiTheme.COL_INDIGO)
 	lbl_air_warning.add_child(lbl_air_warning_text)
+
+	lantern_banner = PanelContainer.new()
+	lantern_banner.add_theme_stylebox_override("panel", SumiTheme.make_pill(Color(0.99, 0.92, 0.90, 0.96), SumiTheme.COL_VERMILION, 2, 14, 7))
+	lantern_banner.visible = false
+	_banner_stack.add_child(lantern_banner)
+
+	var lan_row := HBoxContainer.new()
+	lan_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lan_row.add_theme_constant_override("separation", 10)
+	lantern_banner.add_child(lan_row)
+
+	_lbl_lantern_banner = Label.new()
+	_lbl_lantern_banner.add_theme_font_size_override("font_size", 14)
+	_lbl_lantern_banner.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	_lbl_lantern_banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_lantern_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lan_row.add_child(_lbl_lantern_banner)
+
+	_btn_cancel_lantern_banner = Button.new()
+	_btn_cancel_lantern_banner.custom_minimum_size = Vector2(78, 34)
+	_btn_cancel_lantern_banner.pressed.connect(func():
+		MobileUX.haptic_tap()
+		if board_view != null:
+			board_view.remove_lantern_mode = false
+			board_view.queue_redraw()
+		refresh_ui()
+	)
+	lan_row.add_child(_btn_cancel_lantern_banner)
 
 	toast_panel = PanelContainer.new()
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -420,6 +462,9 @@ func apply_safe_area_insets(left_i: float, top_i: float, right_i: float, bottom_
 	_reposition_place_bubble()
 
 func close_top_overlay_if_any() -> bool:
+	if recipe_preview_modal != null and recipe_preview_modal.visible:
+		recipe_preview_modal.close_overlay()
+		return true
 	if codex_overlay != null and codex_overlay.visible:
 		codex_overlay.close_overlay()
 		return true
@@ -443,6 +488,8 @@ func _is_pause_modal_open() -> bool:
 	if meta_overlay != null and meta_overlay.visible:
 		return true
 	if codex_overlay != null and codex_overlay.visible:
+		return true
+	if recipe_preview_modal != null and recipe_preview_modal.visible:
 		return true
 	return false
 
@@ -492,6 +539,12 @@ func _open_codex() -> void:
 		codex_overlay.open(scope.state.meta_profile, scope)
 	else:
 		codex_overlay.open(App.save_repo.current_profile, scope)
+
+func _open_recipe_preview(recipe_id: String) -> void:
+	if recipe_preview_modal == null or recipe_id.is_empty():
+		return
+	_pause_for_modals()
+	recipe_preview_modal.open_recipe(recipe_id, scope)
 
 func _on_highlight_recipe_requested(recipe_id: String, tower_ids: Array[int]) -> void:
 	_active_highlight_recipe_id = recipe_id
@@ -663,6 +716,13 @@ func refresh_ui() -> void:
 		lbl_air_warning.visible = true
 	else:
 		lbl_air_warning.visible = false
+
+	if lantern_banner != null:
+		var show_lan := (board_view != null and board_view.remove_lantern_mode and scope.state.phase != Enums.RunPhase.COMBAT)
+		lantern_banner.visible = show_lan
+		if show_lan:
+			_lbl_lantern_banner.text = App.l10n.t("warning.remove_lantern_mode", {"cost": App.balance.lantern_remove_cost})
+			_btn_cancel_lantern_banner.text = App.l10n.t("dock.cancel_remove_lantern")
 
 	if _recipe_panel != null:
 		_recipe_panel.refresh(scope)

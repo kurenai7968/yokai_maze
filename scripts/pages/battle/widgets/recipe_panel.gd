@@ -3,6 +3,7 @@ extends Control
 
 signal highlight_requested(recipe_id: String, tower_ids: Array[int])
 signal clear_highlight_requested
+signal preview_requested(recipe_id: String)
 
 var btn_clear_hl: Button
 var btn_collapse: Button
@@ -321,7 +322,7 @@ func _add_craftable_card(entry: Dictionary) -> void:
 	act_row.add_child(b_craft)
 
 	var b_hl := Button.new()
-	b_hl.custom_minimum_size = Vector2(32, 32)
+	b_hl.custom_minimum_size = Vector2(30, 32)
 	b_hl.tooltip_text = App.l10n.t("recipe.locate")
 	SumiIcon.attach_icon_to_button(b_hl, "pin", SumiTheme.COL_INK_DARK, Vector2(14, 14))
 	b_hl.pressed.connect(func():
@@ -329,6 +330,17 @@ func _add_craftable_card(entry: Dictionary) -> void:
 		emit_signal("highlight_requested", r.id, ids)
 	)
 	act_row.add_child(b_hl)
+
+	var b_info := Button.new()
+	b_info.name = "BtnRecipeInfo"
+	b_info.custom_minimum_size = Vector2(30, 32)
+	b_info.tooltip_text = App.l10n.t("recipe.preview_tooltip")
+	SumiIcon.attach_icon_to_button(b_info, "info", SumiTheme.COL_INDIGO, Vector2(14, 14))
+	b_info.pressed.connect(func():
+		MobileUX.haptic_tap()
+		emit_signal("preview_requested", r.id)
+	)
+	act_row.add_child(b_info)
 
 func _add_progress_card(recipe: RecipeData, matched_ids: Array[int], is_missing_one: bool) -> void:
 	var owned_flags := _compute_ingredient_matches(recipe, matched_ids)
@@ -368,6 +380,26 @@ func _add_progress_card(recipe: RecipeData, matched_ids: Array[int], is_missing_
 	name_lbl.clip_text = true
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(name_lbl)
+
+	var b_info := Button.new()
+	b_info.name = "BtnRecipeInfo"
+	b_info.anchor_left = 1.0
+	b_info.anchor_right = 1.0
+	b_info.anchor_top = 1.0
+	b_info.anchor_bottom = 1.0
+	b_info.offset_left = -24.0
+	b_info.offset_right = -2.0
+	b_info.offset_top = -22.0
+	b_info.offset_bottom = -2.0
+	b_info.custom_minimum_size = Vector2(22, 20)
+	b_info.tooltip_text = App.l10n.t("recipe.preview_tooltip")
+	SumiTheme.style_pill_button(b_info, Color(0.96, 0.93, 0.87, 0.92), SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO)
+	SumiIcon.attach_icon_to_button(b_info, "info", SumiTheme.COL_INDIGO, Vector2(12, 12))
+	b_info.pressed.connect(func():
+		MobileUX.haptic_tap()
+		emit_signal("preview_requested", recipe.id)
+	)
+	btn.add_child(b_info)
 
 func _rebuild_recipe_panel() -> void:
 	_clear_recipe_list()

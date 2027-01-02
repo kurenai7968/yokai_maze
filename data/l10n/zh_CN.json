@@ -118,6 +118,7 @@
 	"tutorial.step2": "【引导 2/3】点下方卡片保留 1 只式神（2 同可直合），其余化为石灯！",
 	"tutorial.step3": "【引导 3/3】点式神可调索敌与单塔注灵，底部可升结界阵加伤或结印大妖怪！",
 	"warning.air_wave": "空军预警：第 {wave} 波「{enemy}」将无视石灯直线飞越！",
+	"warning.remove_lantern_mode": "拆灯模式：点击棋盘上的石灯即可拆除（消耗 ◆{cost}）",
 
 	"inspector.cancel_replace": "取消重放",
 	"inspector.keep_btn": "保留此式神",
@@ -140,6 +141,7 @@
 	"recipe.empty": "尚无已解锁配方（可点右上「图鉴」查看）",
 	"recipe.collapse_tooltip": "收起结印面板",
 	"recipe.expand_tooltip": "展开结印面板",
+	"recipe.preview_tooltip": "查看大妖怪详情",
 
 	"settings.title": "【结界菜单】",
 	"settings.map_random_info": "{name} ｜ 种子码 {seed} ｜ 勾玉倍率 ×{mult}",

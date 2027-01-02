@@ -118,6 +118,7 @@
 	"tutorial.step2": "[Guide 2/3] Pick 1 card below to keep (2 matching merge!), others become Stone Lanterns.",
 	"tutorial.step3": "[Guide 3/3] Tap a Shikigami to set target or infuse; upgrade Array or craft Seals below!",
 	"warning.air_wave": "Air Warning: Wave {wave} '{enemy}' flies directly over lanterns!",
+	"warning.remove_lantern_mode": "Remove Mode: Tap any Stone Lantern to clear (◆{cost})",
 
 	"inspector.cancel_replace": "Undo Place",
 	"inspector.keep_btn": "Keep Unit",
@@ -140,6 +141,7 @@
 	"recipe.empty": "No unlocked recipes (check Codex)",
 	"recipe.collapse_tooltip": "Collapse Seals Panel",
 	"recipe.expand_tooltip": "Expand Seals Panel",
+	"recipe.preview_tooltip": "Preview Great Yokai",
 
 	"settings.title": "Barrier Menu",
 	"settings.map_random_info": "{name} | Seed {seed} | Magatama ×{mult}",
