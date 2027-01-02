@@ -56,6 +56,8 @@ var btn_clear_hl: Button:
 var _box_recipes: VBoxContainer:
 	get: return _recipe_panel.box_recipes if _recipe_panel != null else null
 
+var btn_insp_keep: Button:
+	get: return inspector_card.btn_insp_keep if inspector_card != null else null
 var btn_insp_cancel: Button:
 	get: return inspector_card.btn_insp_cancel if inspector_card != null else null
 var btn_insp_priority: Button:
@@ -73,6 +75,11 @@ var tutorial_banner: PanelContainer
 var lbl_tutorial_text: Label
 var lbl_air_warning: PanelContainer
 var lbl_air_warning_text: Label
+var toast_panel: PanelContainer
+var _lbl_toast: Label
+var _toast_timer: float = 0.0
+const TOAST_DURATION: float = 1.9
+const TOAST_FADE_WINDOW: float = 0.35
 
 var place_bubble: PanelContainer
 var _lbl_place_info: Label
@@ -123,11 +130,14 @@ func _process(delta: float) -> void:
 	if scope == null:
 		return
 	scope.state.countdown_suspended = _is_any_modal_open()
-	if scope.state.phase == Enums.RunPhase.COMBAT and _insp_tower_id != -1:
+	if scope.state.phase == Enums.RunPhase.COMBAT:
 		_combat_ui_tick += delta
-		if _combat_ui_tick >= 0.25:
+		if _combat_ui_tick >= 0.20:
 			_combat_ui_tick = 0.0
-			_refresh_inspector_card()
+			if _top_hud != null:
+				_top_hud.update_combat_counter(scope)
+			if _insp_tower_id != -1:
+				_refresh_inspector_card()
 	elif (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK) and scope.state.auto_countdown_enabled:
 		_countdown_ui_tick += delta
 		if _countdown_ui_tick >= 0.15:
@@ -137,6 +147,13 @@ func _process(delta: float) -> void:
 				_last_shown_countdown_sec = sec
 				if _top_hud != null:
 					_top_hud.update_phase_chip(scope)
+	if _toast_timer > 0.0 and toast_panel != null:
+		_toast_timer = maxf(0.0, _toast_timer - delta)
+		if _toast_timer <= 0.0:
+			toast_panel.visible = false
+			toast_panel.modulate.a = 1.0
+		elif _toast_timer < TOAST_FADE_WINDOW:
+			toast_panel.modulate.a = clampf(_toast_timer / TOAST_FADE_WINDOW, 0.0, 1.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
@@ -299,6 +316,20 @@ func _build_center_banners() -> void:
 	lbl_air_warning_text.add_theme_font_size_override("font_size", 15)
 	lbl_air_warning_text.add_theme_color_override("font_color", SumiTheme.COL_INDIGO)
 	lbl_air_warning.add_child(lbl_air_warning_text)
+
+	toast_panel = PanelContainer.new()
+	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.add_theme_stylebox_override("panel", SumiTheme.make_pill(Color(0.16, 0.14, 0.12, 0.88), SumiTheme.COL_GOLD, 1, 14, 6))
+	toast_panel.visible = false
+	_banner_stack.add_child(toast_panel)
+
+	_lbl_toast = Label.new()
+	_lbl_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_toast.add_theme_font_size_override("font_size", 14)
+	_lbl_toast.add_theme_color_override("font_color", Color("#FAF6EE"))
+	_lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.add_child(_lbl_toast)
 
 func _build_place_bubble() -> void:
 	place_bubble = PanelContainer.new()
@@ -559,8 +590,18 @@ func _dismiss_tutorial() -> void:
 		tutorial_banner.visible = false
 
 func _append_log(msg: String) -> void:
+	if not msg.is_empty():
+		show_toast(msg)
 	if _settings_modal != null:
 		_settings_modal.append_log(msg)
+
+func show_toast(msg: String) -> void:
+	if toast_panel == null or _lbl_toast == null or msg.is_empty():
+		return
+	_lbl_toast.text = msg
+	toast_panel.modulate.a = 1.0
+	toast_panel.visible = true
+	_toast_timer = TOAST_DURATION
 
 func _sync_bottom_dock_visibility() -> void:
 	if scope == null or _bottom_dock == null:

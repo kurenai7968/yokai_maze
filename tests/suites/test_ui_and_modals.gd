@@ -116,6 +116,21 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	menu_inst.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	assert_true(not menu_settings.visible, "Back request closes MainMenu SettingsModal")
 
+	# Main Menu progression red-dot badges
+	var shrine_dot: PanelContainer = menu_inst.get("_shrine_dot")
+	var codex_dot: PanelContainer = menu_inst.get("_codex_dot")
+	assert_true(shrine_dot != null and codex_dot != null, "MainMenu creates Shrine & Codex red-dot badges")
+	var orig_mag: int = App.save_repo.current_profile.magatama
+	App.save_repo.current_profile.magatama = 200
+	menu_inst.call("_refresh_ui")
+	assert_true(shrine_dot.visible, "Shrine red dot shows when upgrades are affordable")
+	assert_true(codex_dot.visible, "Codex red dot shows when locked recipe is affordable")
+	App.save_repo.current_profile.magatama = 0
+	menu_inst.call("_refresh_ui")
+	assert_true(not shrine_dot.visible, "Shrine red dot hides when Magatama is 0")
+	assert_true(not codex_dot.visible, "Codex red dot hides when Magatama is 0")
+	App.save_repo.current_profile.magatama = orig_mag
+
 	var shrine := MetaShrineOverlay.new()
 	host_node.add_child(shrine)
 	assert_true(shrine is ModalBase, "MetaShrineOverlay extends ModalBase")
@@ -167,6 +182,39 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	assert_true(hud.get("_box_recipes").get_child_count() > 0, "Recipe panel lists unlocked recipes")
 	assert_eq(MinimalHUD.RECIPE_PANEL_WIDTH, UiConfig.RECIPE_PANEL_WIDTH, "Recipe panel width matches UiConfig")
 
+	# Icon-based RecipePanel & collapsible toggle (without altering board camera margins)
+	var rec_panel: RecipePanel = hud.get("_recipe_panel")
+	var bv_ref := battle_inst.get_node("BoardView") as BoardView
+	var orig_right_margin: float = bv_ref.camera._hud_margin_right
+	var found_portrait_tex := false
+	for card_node in rec_panel.box_recipes.get_children():
+		for child in card_node.find_children("*", "TextureRect", true, false):
+			if (child as TextureRect).texture != null:
+				found_portrait_tex = true
+				break
+		if found_portrait_tex:
+			break
+	assert_true(found_portrait_tex, "Icon-based RecipePanel renders Shikigami/Yokai portrait textures")
+	assert_true(not rec_panel.is_collapsed, "RecipePanel starts expanded by default")
+	rec_panel.set_collapsed(true)
+	assert_true(rec_panel.is_collapsed and rec_panel.btn_expand.visible, "RecipePanel collapses cleanly to right-edge tab")
+	assert_eq(bv_ref.camera._hud_margin_right, orig_right_margin, "Collapsing RecipePanel does not jump board camera margins")
+	rec_panel.set_collapsed(false)
+	assert_true(not rec_panel.is_collapsed and not rec_panel.btn_expand.visible, "RecipePanel expands cleanly")
+
+	# TopHudBar SumiIcon buttons, maze path steps & next-wave trait preview
+	var top_hud: TopHudBar = hud.get("_top_hud")
+	assert_true(top_hud.btn_settings.find_children("*", "SumiIcon", true, false).size() > 0, "TopHudBar menu button uses SumiIcon")
+	assert_true(top_hud.btn_codex.find_children("*", "SumiIcon", true, false).size() > 0, "TopHudBar codex button uses SumiIcon")
+	assert_true(bool(top_hud.get("_lbl_path_steps").visible), "TopHudBar shows maze path steps in BUILD")
+	assert_true(bool(top_hud.get("_wave_trait_chip").visible), "TopHudBar shows next-wave trait chip in BUILD")
+
+	# Floating Toast on log_message
+	var rc_toast: BattleScope = battle_inst.get("scope")
+	rc_toast.events.emit_signal("log_message", "Toast UX Check")
+	assert_true(hud.toast_panel.visible, "Floating toast appears on log_message")
+	assert_eq(hud.get("_lbl_toast").text, "Toast UX Check", "Floating toast displays emitted log message")
+
 	var rc: BattleScope = battle_inst.get("scope")
 	assert_true(rc != null and not rc.state.is_paused, "Fresh battle starts unpaused")
 	hud.call("_open_settings_modal")
@@ -210,6 +258,31 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	assert_eq(fourth_again.shikigami_id, fourth_sid, "Re-placed 4th keeps exact shikigami_id")
 	assert_eq(fourth_again.tier, fourth_tier, "Re-placed 4th keeps exact tier")
 	assert_eq(rc.state.phase, Enums.RunPhase.PICK, "Re-placing 4th returns to PICK")
+
+	# PICK recipe synergy badge & 2-tap board anti-misclick
+	var perm_kitsune := TowerInstance.create(9001, "kitsune", Enums.Tier.VERMILION, Vector2i(3, 3), false)
+	rc.state.towers.append(perm_kitsune)
+	var pick_cands := rc.state.get_candidates()
+	pick_cands[0].shikigami_id = "yukionna"
+	pick_cands[0].tier = Enums.Tier.PAPER
+	hud.refresh_ui()
+	var pick_row: HBoxContainer = hud.get("_bottom_dock").get("_pick_cards_row")
+	var has_synergy_badge := false
+	for pbtn in pick_row.get_children():
+		if pbtn.has_meta("recipe_synergy"):
+			has_synergy_badge = true
+			break
+	assert_true(has_synergy_badge, "BottomDock PICK candidate completing a recipe shows synergy badge")
+
+	var tap_cell := pick_cands[0].cell
+	bv_ref.call("_handle_cell_tap", tap_cell)
+	assert_eq(rc.state.phase, Enums.RunPhase.PICK, "1st board tap on PICK candidate previews instead of immediately keeping")
+	assert_eq(bv_ref.selected_tower_id, pick_cands[0].instance_id, "1st board tap selects PICK candidate")
+	assert_true(hud.btn_insp_keep.visible, "TowerInspectorCard reveals Keep button for selected PICK candidate")
+	bv_ref.call("_handle_cell_tap", tap_cell)
+	assert_eq(rc.state.phase, Enums.RunPhase.COMBAT, "2nd board tap on same PICK candidate confirms keeping and starts COMBAT")
+	assert_true(bool(top_hud.get("_lbl_enemies_left").visible), "TopHudBar shows remaining enemy counter in COMBAT")
+	assert_true(not bool(top_hud.get("_wave_trait_chip").visible), "TopHudBar hides next-wave trait chip in COMBAT")
 
 	battle_inst.queue_free()
 	App.save_repo.clear_run_snapshot()

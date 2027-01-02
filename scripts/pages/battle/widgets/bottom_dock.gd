@@ -261,21 +261,60 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 		)
 		_pick_cards_row.add_child(card_btn)
 
+	var unlocked: Array[String] = (
+		_scope.state.meta_profile.unlocked_recipes
+		if _scope.state.meta_profile != null
+		else App.data_repo.get_default_unlocked_recipe_ids()
+	)
+	var perm_towers := _scope.state.get_permanent_towers()
+	var base_eval := SynthesisService.evaluate_recipes(perm_towers, App.data_repo.recipes_ordered, unlocked)
+	var base_craftable_bonus: Dictionary = {}
+	for b_entry in base_eval["craftable"]:
+		base_craftable_bonus[b_entry["recipe"].id] = int(b_entry.get("total_infuse_bonus", 0))
+
 	for cand in cands:
 		var sd: ShikigamiData = App.data_repo.shikigami_by_id[cand.shikigami_id]
 		var cid: int = cand.instance_id
+		var synergy_tag: String = ""
+		var synergy_col: Color = Color.TRANSPARENT
+		var border_col: Color = Enums.tier_color(cand.tier)
+		var cand_eval := SynthesisService.evaluate_recipes(perm_towers, App.data_repo.recipes_ordered, unlocked, cand)
+		var completes_recipe := false
+		for c_entry in cand_eval["craftable"]:
+			if c_entry["matched_ids"].has(cid):
+				var rid: String = c_entry["recipe"].id
+				var c_bonus: int = int(c_entry.get("total_infuse_bonus", 0))
+				if not base_craftable_bonus.has(rid) or c_bonus > int(base_craftable_bonus[rid]):
+					completes_recipe = true
+					break
+		if completes_recipe:
+			synergy_tag = "★ " + App.l10n.t("dock.recipe_ready")
+			synergy_col = SumiTheme.COL_VERMILION
+			border_col = SumiTheme.COL_VERMILION
+		else:
+			for m_entry in cand_eval["missing_one"]:
+				if m_entry["matched_ids"].has(cid):
+					synergy_tag = App.l10n.t("dock.recipe_match")
+					synergy_col = SumiTheme.COL_GOLD
+					border_col = SumiTheme.COL_GOLD
+					break
+
 		var card_btn := _make_shikigami_card_button(
 			sd,
 			cand.tier,
 			Enums.tier_name(cand.tier),
-			Enums.tier_color(cand.tier),
+			border_col,
 			func():
 				MobileUX.haptic_confirm()
-				_scope.build_pick.keep_candidate(cid)
+				_scope.build_pick.keep_candidate(cid),
+			synergy_tag,
+			synergy_col
 		)
+		if not synergy_tag.is_empty():
+			card_btn.set_meta("recipe_synergy", synergy_tag)
 		_pick_cards_row.add_child(card_btn)
 
-func _make_shikigami_card_button(sd: ShikigamiData, tier: int, sub_label: String, border_col: Color, on_press: Callable) -> Button:
+func _make_shikigami_card_button(sd: ShikigamiData, tier: int, sub_label: String, border_col: Color, on_press: Callable, badge_text: String = "", badge_col: Color = Color.TRANSPARENT) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(138, 72)
 	btn.add_theme_stylebox_override("normal", SumiTheme.make_card(Color("#FDF9F0"), border_col, 2, 12, 6, 4))
@@ -329,5 +368,27 @@ func _make_shikigami_card_button(sd: ShikigamiData, tier: int, sub_label: String
 	sl.add_theme_color_override("font_color", Enums.tier_color(tier).darkened(0.1))
 	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(sl)
+
+	if not badge_text.is_empty():
+		var b_pill := PanelContainer.new()
+		b_pill.name = "SynergyBadge"
+		b_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b_pill.anchor_left = 1.0
+		b_pill.anchor_right = 1.0
+		b_pill.anchor_top = 0.0
+		b_pill.anchor_bottom = 0.0
+		b_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		b_pill.offset_right = -4.0
+		b_pill.offset_top = -8.0
+		var col_use := badge_col if badge_col.a > 0.0 else SumiTheme.COL_VERMILION
+		b_pill.add_theme_stylebox_override("panel", SumiTheme.make_box(col_use, Color("#FAF6EE"), 1, 7, 3))
+		btn.add_child(b_pill)
+
+		var bl := Label.new()
+		bl.text = badge_text
+		bl.add_theme_font_size_override("font_size", 10)
+		bl.add_theme_color_override("font_color", Color("#FAF6EE"))
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b_pill.add_child(bl)
 
 	return btn

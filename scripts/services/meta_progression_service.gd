@@ -69,3 +69,34 @@ func set_bgm_muted(muted: bool) -> void:
 	if audio != null:
 		audio.set_bgm_muted(muted)
 	save_profile()
+
+func has_affordable_shrine_upgrade(profile: MetaProfile = null) -> bool:
+	var p := profile if profile != null else current_profile
+	if p == null or data_repo == null:
+		return false
+	for sid in data_repo.base_shikigami_ids:
+		var t_cost := p.get_tower_upgrade_cost(sid)
+		if t_cost > 0 and p.magatama >= t_cost:
+			return true
+		var w_cost := p.get_weight_talent_cost(sid)
+		if w_cost > 0 and p.magatama >= w_cost:
+			return true
+	var slot_cost := p.get_talisman_slot_upgrade_cost()
+	if slot_cost > 0 and p.magatama >= slot_cost:
+		return true
+	var pow_cost := p.get_talisman_power_upgrade_cost()
+	if pow_cost > 0 and p.magatama >= pow_cost:
+		return true
+	var reroll_cost := p.get_reroll_upgrade_cost()
+	if reroll_cost > 0 and p.magatama >= reroll_cost:
+		return true
+	return false
+
+func has_affordable_recipe_unlock(profile: MetaProfile = null) -> bool:
+	var p := profile if profile != null else current_profile
+	if p == null or data_repo == null:
+		return false
+	for r in data_repo.recipes_ordered:
+		if not p.is_recipe_unlocked(r.id) and r.unlock_cost_magatama > 0 and p.magatama >= r.unlock_cost_magatama:
+			return true
+	return false

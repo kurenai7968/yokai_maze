@@ -9,6 +9,8 @@ var _btn_continue: Button
 var _btn_start: Button
 var _btn_shrine: Button
 var _btn_codex: Button
+var _shrine_dot: PanelContainer
+var _codex_dot: PanelContainer
 var _btn_back: Button
 var _btn_enter: Button
 var _lbl_title: Label
@@ -250,6 +252,8 @@ func _build_lobby_card() -> PanelContainer:
 		_meta_overlay.open(App.save_repo.current_profile)
 	)
 	sub_row.add_child(_btn_shrine)
+	_shrine_dot = SumiIcon.create_red_dot_badge(false)
+	_btn_shrine.add_child(_shrine_dot)
 
 	_btn_codex = Button.new()
 	_btn_codex.custom_minimum_size = Vector2(0, 58)
@@ -261,6 +265,8 @@ func _build_lobby_card() -> PanelContainer:
 		_codex_overlay.open(App.save_repo.current_profile, null)
 	)
 	sub_row.add_child(_btn_codex)
+	_codex_dot = SumiIcon.create_red_dot_badge(false)
+	_btn_codex.add_child(_codex_dot)
 
 	_lbl_talisman_hint = Label.new()
 	_lbl_talisman_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -443,6 +449,10 @@ func _refresh_ui() -> void:
 			tal_names.append(sd.display_name if sd != null else sid)
 		var tal_txt := App.l10n.t("common.list_sep").join(tal_names) if not tal_names.is_empty() else App.l10n.t("menu.talisman_none")
 		_lbl_talisman_hint.text = App.l10n.t("menu.talisman_hint", {"list": tal_txt})
+	if _shrine_dot != null:
+		_shrine_dot.visible = App.meta_service.has_affordable_shrine_upgrade(prof)
+	if _codex_dot != null:
+		_codex_dot.visible = App.meta_service.has_affordable_recipe_unlock(prof)
 
 	_refresh_mode_selector()
 

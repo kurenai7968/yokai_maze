@@ -151,12 +151,13 @@ func _draw_selected_tower_range(canvas: CanvasItem, camera: BoardCamera, t: Towe
 		var a0: float = float(i) / float(segments) * TAU
 		var a1: float = float(i + 1) / float(segments) * TAU
 		canvas.draw_arc(center, radius_px, a0, a1, 4, Color(ink_col.r, ink_col.g, ink_col.b, 0.72), 2.0)
+	var rng_txt := App.l10n.t("board.range_label", {"rng": "%.1f" % s_data.attack_range}) if App != null and App.l10n != null else ("射程 %.1f" % s_data.attack_range)
 	canvas.draw_string(
 		font,
-		center + Vector2(-28.0, -radius_px - 6.0),
-		"射程 %.1f" % s_data.attack_range,
+		center + Vector2(-36.0, -radius_px - 6.0),
+		rng_txt,
 		HORIZONTAL_ALIGNMENT_CENTER,
-		56.0,
+		72.0,
 		11,
 		ink_col.darkened(0.2)
 	)

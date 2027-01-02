@@ -15,6 +15,7 @@ var lbl_insp_perf: Label
 var btn_insp_priority: Button
 var btn_insp_infuse: Button
 var btn_insp_craft: Button
+var btn_insp_keep: Button
 var btn_insp_cancel: Button
 
 var _insp_craft_recipe_id: String = ""
@@ -110,6 +111,23 @@ func _build_ui() -> void:
 	)
 	btn_col.add_child(btn_insp_craft)
 
+	btn_insp_keep = Button.new()
+	btn_insp_keep.text = App.l10n.t("inspector.keep_btn") if App != null and App.l10n != null else "保留式神"
+	btn_insp_keep.custom_minimum_size = Vector2(108, 46)
+	btn_insp_keep.visible = false
+	SumiTheme.style_accent_button(btn_insp_keep, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+	btn_insp_keep.pressed.connect(func():
+		MobileUX.haptic_confirm()
+		if _scope != null and _insp_tower_id != -1 and _scope.state.phase == Enums.RunPhase.PICK:
+			var tid: int = _insp_tower_id
+			if board_view != null:
+				board_view.select_tower(-1)
+			_scope.build_pick.keep_candidate(tid)
+			emit_signal("action_performed")
+			emit_signal("closed")
+	)
+	btn_col.add_child(btn_insp_keep)
+
 	btn_insp_cancel = Button.new()
 	btn_insp_cancel.text = App.l10n.t("inspector.cancel_replace") if App != null and App.l10n != null else "取消重放"
 	btn_insp_cancel.custom_minimum_size = Vector2(108, 46)
@@ -179,12 +197,21 @@ func refresh(scope: BattleScope, selected_tower_id: int) -> void:
 		"rng": "%.1f" % sd.attack_range,
 	})
 	lbl_insp_desc.text = "%s（%s）" % [sd.description, Enums.target_mode_name(sd.target_mode)]
-	lbl_insp_perf.text = App.l10n.t("inspector.candidate_hint") if t.is_candidate else App.l10n.t("inspector.perf", {
-		"dmg": "%.0f" % t.total_damage_dealt,
-		"kills": t.kills,
-	})
+	var is_pick_cand := t.is_candidate and _scope.state.phase == Enums.RunPhase.PICK
+	if is_pick_cand:
+		lbl_insp_perf.text = App.l10n.t("inspector.candidate_pick_hint")
+	elif t.is_candidate:
+		lbl_insp_perf.text = App.l10n.t("inspector.candidate_hint")
+	else:
+		lbl_insp_perf.text = App.l10n.t("inspector.perf", {
+			"dmg": "%.0f" % t.total_damage_dealt,
+			"kills": t.kills,
+		})
 	btn_insp_priority.visible = not t.is_candidate
 	btn_insp_priority.text = App.l10n.t("inspector.priority", {"priority": Enums.target_priority_name(t.target_priority)})
+	if btn_insp_keep != null:
+		btn_insp_keep.text = App.l10n.t("inspector.keep_btn")
+		btn_insp_keep.visible = is_pick_cand
 	if btn_insp_cancel != null:
 		btn_insp_cancel.text = App.l10n.t("inspector.cancel_replace")
 		btn_insp_cancel.visible = t.is_candidate and _scope.build_pick.can_cancel_candidate(t.instance_id)

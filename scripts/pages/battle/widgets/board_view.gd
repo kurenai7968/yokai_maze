@@ -235,7 +235,14 @@ func _handle_cell_tap(cell: Vector2i) -> void:
 			queue_redraw()
 	elif scope.state.phase == Enums.RunPhase.PICK:
 		if existing_tower != null and existing_tower.is_candidate:
-			emit_signal("candidate_clicked", existing_tower.instance_id)
+			# Two-step anti-misclick in PICK: 1st tap previews range & inspector; 2nd tap confirms keeping
+			if selected_tower_id == existing_tower.instance_id:
+				select_tower(-1)
+				emit_signal("candidate_clicked", existing_tower.instance_id)
+			else:
+				select_tower(existing_tower.instance_id)
+				MobileUX.haptic_tap()
+				_play_sfx("tap")
 		else:
 			select_tower(-1)
 	else:
