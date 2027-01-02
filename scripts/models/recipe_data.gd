@@ -3,7 +3,12 @@ extends Resource
 
 @export var id: String = ""
 @export var result_tower_id: String = ""
-@export var display_name: String = ""
+var _display_name_raw: String = ""
+@export var display_name: String:
+	get:
+		return get_localized_name()
+	set(value):
+		_display_name_raw = value
 # Array of {"shikigami_id": String, "tier": int}
 @export var ingredients: Array[Dictionary] = []
 @export var unlocked_by_default: bool = true
@@ -36,3 +41,9 @@ func format_ingredients_text(shikigami_lookup: Dictionary) -> String:
 			s_name = shikigami_lookup[sid].display_name
 		parts.append("%s(%s)" % [s_name, Enums.tier_name(tier)])
 	return " + ".join(parts)
+
+func get_localized_name() -> String:
+	var key := "shikigami.%s.name" % result_tower_id
+	if App != null and App.l10n != null and not result_tower_id.is_empty() and App.l10n.has_key(key):
+		return App.l10n.t(key)
+	return _display_name_raw

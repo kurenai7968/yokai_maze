@@ -226,6 +226,7 @@
 	"log.infuse_tower": "[Infuse] {name} infused to +{lv} (-{cost} Spirit)",
 	"log.lantern_locked": "Maze is locked during combat; cannot clear lanterns",
 	"log.lantern_removed": "Cleared Stone Lantern at {cell} (-{cost} Spirit)",
+	"log.snapshot_loaded": "Resumed saved run: Wave {wave}",
 
 	"enemy.ink_wisp": "Ink Wisp",
 	"enemy.paper_crane_spirit": "Paper Crane (Air)",

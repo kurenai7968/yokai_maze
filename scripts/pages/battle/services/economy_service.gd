@@ -100,9 +100,9 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 		bonus_lbl
 	)
 	if total_infuse_bonus > 0:
-		events.emit_signal("log_message", "【結印成功】召喚「%s」（高階材料附注靈 +%d）！" % [recipe.display_name, total_infuse_bonus])
+		events.emit_signal("log_message", App.l10n.t("log.synth_bonus", {"name": recipe.display_name, "bonus": total_infuse_bonus}))
 	else:
-		events.emit_signal("log_message", "【結印成功】召喚大妖怪「%s」！" % recipe.display_name)
+		events.emit_signal("log_message", App.l10n.t("log.synth", {"name": recipe.display_name}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -116,7 +116,7 @@ func upgrade_summon_array() -> bool:
 	state.summon_level += 1
 	var bonus_pct: int = int(roundf((balance.get_barrier_damage_multiplier(state.summon_level) - 1.0) * 100.0))
 	events.emit_sfx("upgrade")
-	events.emit_signal("log_message", "【全場升陣】結界陣升至 Lv.%d（全場傷害 +%d%%）！" % [state.summon_level, bonus_pct])
+	events.emit_signal("log_message", App.l10n.t("log.upgrade_summon", {"lv": state.summon_level, "pct": bonus_pct}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -140,7 +140,11 @@ func infuse_tower(instance_id: int) -> bool:
 	var t_name: String = sd.display_name if sd != null else t.shikigami_id
 	events.emit_sfx("upgrade")
 	events.emit_signal("cell_vfx", "keep", t.cell, Color("#C6932B"), "+%d" % t.infuse_level)
-	events.emit_signal("log_message", "【單塔注靈】%s 注靈至 +%d（消耗 %d 靈力）" % [t_name, t.infuse_level, cost])
+	events.emit_signal("log_message", App.l10n.t("log.infuse_tower", {
+		"name": t_name,
+		"lv": t.infuse_level,
+		"cost": cost,
+	}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -173,14 +177,17 @@ func remove_stone_lantern(cell: Vector2i) -> bool:
 	if not can_remove_stone_lantern(cell):
 		if state.phase == Enums.RunPhase.COMBAT:
 			events.emit_sfx("invalid")
-			events.emit_signal("log_message", "戰鬥中迷宮已鎖定，無法拆除石燈")
+			events.emit_signal("log_message", App.l10n.t("log.lantern_locked"))
 		return false
 	state.spirit -= balance.lantern_remove_cost
 	state.stone_lanterns.erase(cell)
 	pathfinder.set_cell_type(cell, Enums.CellType.EMPTY)
 	events.emit_sfx("remove")
 	events.emit_signal("cell_vfx", "remove", cell, Color("#6E655A"), "")
-	events.emit_signal("log_message", "已破除 %s 的封印石燈（消耗 %d 靈力）" % [str(cell), balance.lantern_remove_cost])
+	events.emit_signal("log_message", App.l10n.t("log.lantern_removed", {
+		"cell": str(cell),
+		"cost": balance.lantern_remove_cost,
+	}))
 	events.emit_signal("state_changed")
 	return true
 

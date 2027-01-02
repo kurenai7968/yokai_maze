@@ -9,6 +9,7 @@ var box_recipes: VBoxContainer
 
 var _recipe_scroll: ScrollContainer
 var _scope: BattleScope
+var _rec_title: Label
 
 func _ready() -> void:
 	anchor_left = 1.0
@@ -33,17 +34,18 @@ func _build_ui() -> void:
 	rec_hdr.add_theme_constant_override("separation", 6)
 	rec_v.add_child(rec_hdr)
 
-	var rec_title := Label.new()
-	rec_title.text = "【百鬼結印】"
-	rec_title.add_theme_font_size_override("font_size", 15)
-	rec_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	rec_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rec_hdr.add_child(rec_title)
+	_rec_title = Label.new()
+	_rec_title.add_theme_font_size_override("font_size", 14)
+	_rec_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	_rec_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rec_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rec_title.clip_text = true
+	rec_hdr.add_child(_rec_title)
 
 	btn_clear_hl = Button.new()
-	btn_clear_hl.text = "取消標示"
-	btn_clear_hl.custom_minimum_size = Vector2(78, 34)
-	btn_clear_hl.add_theme_font_size_override("font_size", 13)
+	btn_clear_hl.custom_minimum_size = Vector2(72, 34)
+	btn_clear_hl.add_theme_font_size_override("font_size", 12)
+	btn_clear_hl.clip_text = true
 	btn_clear_hl.visible = false
 	btn_clear_hl.pressed.connect(func():
 		MobileUX.haptic_tap()
@@ -61,6 +63,11 @@ func _build_ui() -> void:
 	box_recipes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box_recipes.add_theme_constant_override("separation", 6)
 	_recipe_scroll.add_child(box_recipes)
+	if App != null:
+		App.initialize_if_needed()
+		if App.l10n != null:
+			_rec_title.text = App.l10n.t("recipe.panel_title")
+			btn_clear_hl.text = App.l10n.t("recipe.clear_highlight")
 
 func apply_safe_area_insets(_left_i: float, top_i: float, right_i: float, bottom_i: float) -> void:
 	offset_left = -(UiConfig.RECIPE_PANEL_WIDTH + 10.0 + right_i)
@@ -74,6 +81,11 @@ func set_clear_highlight_visible(is_visible: bool) -> void:
 
 func refresh(scope: BattleScope) -> void:
 	_scope = scope
+	App.initialize_if_needed()
+	if _rec_title != null:
+		_rec_title.text = App.l10n.t("recipe.panel_title")
+	if btn_clear_hl != null:
+		btn_clear_hl.text = App.l10n.t("recipe.clear_highlight")
 	_rebuild_recipe_panel()
 
 func _clear_recipe_list() -> void:
@@ -126,13 +138,14 @@ func _rebuild_recipe_panel() -> void:
 		var bonus_lv: int = int(entry.get("total_infuse_bonus", 0))
 		var b := Button.new()
 		b.text = (
-			"★ 結印 %s（+%d）" % [r.display_name, bonus_lv]
+			App.l10n.t("recipe.craft_bonus", {"name": r.display_name, "bonus": bonus_lv})
 			if bonus_lv > 0
-			else "★ 結印 %s" % r.display_name
+			else App.l10n.t("recipe.craft", {"name": r.display_name})
 		)
 		b.custom_minimum_size = Vector2(0, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 12)
+		b.clip_text = true
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		SumiTheme.style_accent_button(b, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 		b.pressed.connect(func():
@@ -142,7 +155,7 @@ func _rebuild_recipe_panel() -> void:
 		card.add_child(b)
 
 		var b_hl := Button.new()
-		b_hl.text = "定位"
+		b_hl.text = App.l10n.t("recipe.locate")
 		b_hl.custom_minimum_size = Vector2(0, 34)
 		b_hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_hl.add_theme_font_size_override("font_size", 13)
@@ -161,10 +174,15 @@ func _rebuild_recipe_panel() -> void:
 		var miss: Dictionary = entry["missing_ingredient"]
 		var m_sd: ShikigamiData = App.data_repo.get_shikigami(miss["shikigami_id"])
 		var b_m := Button.new()
-		b_m.text = "○ %s\n差：%s・%s+" % [r.display_name, m_sd.display_name, Enums.tier_name(int(miss["tier"]))]
+		b_m.text = App.l10n.t("recipe.missing_one", {
+			"name": r.display_name,
+			"unit": m_sd.display_name if m_sd != null else str(miss["shikigami_id"]),
+			"tier": Enums.tier_name(int(miss["tier"])),
+		})
 		b_m.custom_minimum_size = Vector2(0, 52)
 		b_m.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b_m.add_theme_font_size_override("font_size", 13)
+		b_m.add_theme_font_size_override("font_size", 12)
+		b_m.clip_text = true
 		b_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var ids: Array[int] = []
 		for tid in entry["matched_ids"]:
@@ -190,8 +208,9 @@ func _rebuild_recipe_panel() -> void:
 		b_rest.text = "%s\n%s" % [rest_recipe.display_name, _recipe_ingredient_status(rest_recipe)]
 		b_rest.custom_minimum_size = Vector2(0, 52)
 		b_rest.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b_rest.add_theme_font_size_override("font_size", 12)
+		b_rest.add_theme_font_size_override("font_size", 11)
 		b_rest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b_rest.clip_text = true
 		var rest_ids: Array[int] = _scope.economy.get_recipe_matching_tower_ids(rest_recipe.id)
 		b_rest.pressed.connect(func():
 			MobileUX.haptic_tap()
@@ -201,7 +220,7 @@ func _rebuild_recipe_panel() -> void:
 
 	if box_recipes.get_child_count() == 0:
 		var empty_lbl := Label.new()
-		empty_lbl.text = "尚無已解鎖配方（可點右上「圖鑑」查看）"
+		empty_lbl.text = App.l10n.t("recipe.empty")
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_lbl.add_theme_font_size_override("font_size", 13)
 		empty_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)

@@ -2,9 +2,19 @@ class_name ShikigamiData
 extends Resource
 
 @export var id: String = ""
-@export var display_name: String = ""
+var _display_name_raw: String = ""
+var _description_raw: String = ""
+@export var display_name: String:
+	get:
+		return get_localized_name()
+	set(value):
+		_display_name_raw = value
 @export var kanji_seal: String = ""
-@export var description: String = ""
+@export var description: String:
+	get:
+		return get_localized_description()
+	set(value):
+		_description_raw = value
 @export var is_special: bool = false
 @export var ink_color: Color = Color("#3A3A3A")
 @export var base_damage: float = 10.0
@@ -53,3 +63,15 @@ func get_damage_for_tier(tier: int, meta_upgrade_level: int = 0) -> float:
 
 func get_dps_for_tier(tier: int, meta_upgrade_level: int = 0) -> float:
 	return get_damage_for_tier(tier, meta_upgrade_level) * attack_speed
+
+func get_localized_name() -> String:
+	var key := "shikigami.%s.name" % id
+	if App != null and App.l10n != null and not id.is_empty() and App.l10n.has_key(key):
+		return App.l10n.t(key)
+	return _display_name_raw
+
+func get_localized_description() -> String:
+	var key := "shikigami.%s.desc" % id
+	if App != null and App.l10n != null and not id.is_empty() and App.l10n.has_key(key):
+		return App.l10n.t(key)
+	return _description_raw

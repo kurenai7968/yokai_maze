@@ -226,6 +226,7 @@
 	"log.infuse_tower": "【單塔注靈】{name} 注靈至 +{lv}（消耗 {cost} 靈力）",
 	"log.lantern_locked": "戰鬥中迷宮已鎖定，無法拆除石燈",
 	"log.lantern_removed": "已破除 {cell} 的封印石燈（消耗 {cost} 靈力）",
+	"log.snapshot_loaded": "已讀取續玩存檔：第 {wave} 波",
 
 	"enemy.ink_wisp": "墨影靈",
 	"enemy.paper_crane_spirit": "玄鶴飛靈（空軍）",

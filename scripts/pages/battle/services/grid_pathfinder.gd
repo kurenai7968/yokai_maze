@@ -84,7 +84,7 @@ func preview_placement(cell: Vector2i) -> Dictionary:
 	if not map_data.is_in_bounds(cell):
 		return {
 			"valid": false,
-			"reason": "超出棋盤範圍",
+			"reason": _place_reason("place.err_out_of_bounds", "超出棋盤範圍"),
 			"new_path": PackedVector2Array(),
 			"current_length": current_len,
 			"new_length": current_len,
@@ -93,7 +93,7 @@ func preview_placement(cell: Vector2i) -> Dictionary:
 	if get_cell_type(cell) != Enums.CellType.EMPTY:
 		return {
 			"valid": false,
-			"reason": "此格已被佔用",
+			"reason": _place_reason("place.err_occupied", "此格已被佔用"),
 			"new_path": PackedVector2Array(),
 			"current_length": current_len,
 			"new_length": current_len,
@@ -107,7 +107,7 @@ func preview_placement(cell: Vector2i) -> Dictionary:
 	if new_path.is_empty():
 		return {
 			"valid": false,
-			"reason": "會封死穢鬼路徑",
+			"reason": _place_reason("place.err_blocks_path", "會封死穢鬼路徑"),
 			"new_path": PackedVector2Array(),
 			"current_length": current_len,
 			"new_length": 0,
@@ -167,6 +167,11 @@ func find_emergency_breakers(removable_cells: Array[Vector2i]) -> Array[Vector2i
 		astar.set_point_solid(c, true)
 
 	return broken
+
+func _place_reason(key: String, fallback: String) -> String:
+	if App != null and App.l10n != null:
+		return App.l10n.t(key)
+	return fallback
 
 func _break_priority(cell_type: int) -> int:
 	match cell_type:

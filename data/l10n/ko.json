@@ -226,6 +226,7 @@
 	"log.infuse_tower": "【단일 주령】{name} +{lv} 강화 (영력 -{cost})",
 	"log.lantern_locked": "전투 중에는 미궁이 고정되어 석등을 철거할 수 없습니다",
 	"log.lantern_removed": "{cell}의 봉인 석등 철거 (영력 -{cost})",
+	"log.snapshot_loaded": "저장된 진행을 불러왔습니다: 제{wave}웨이브",
 
 	"enemy.ink_wisp": "먹영령",
 	"enemy.paper_crane_spirit": "현학 비령 (공중)",

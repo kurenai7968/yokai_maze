@@ -59,7 +59,10 @@ func start_combat_wave() -> void:
 		events.emit_signal("boss_incoming", state.wave_number, state.active_wave.enemy_name)
 	else:
 		events.emit_sfx("wave_start")
-	events.emit_signal("log_message", "第 %d 波「%s」開始！" % [state.wave_number, state.active_wave.enemy_name])
+	events.emit_signal("log_message", App.l10n.t("log.wave_start", {
+		"wave": state.wave_number,
+		"enemy": state.active_wave.enemy_name,
+	}))
 	events.emit_signal("state_changed")
 
 func step_combat(delta: float) -> void:
@@ -93,7 +96,7 @@ func step_combat(delta: float) -> void:
 		if e.reached_goal:
 			var hp_loss: int = 5 if e.is_boss else 1
 			state.shrine_hp = maxi(0, state.shrine_hp - hp_loss)
-			events.emit_signal("log_message", "穢鬼突破結界！神社血量 -%d（剩餘 %d）" % [hp_loss, state.shrine_hp])
+			events.emit_signal("log_message", App.l10n.t("log.shrine_hit", {"loss": hp_loss, "hp": state.shrine_hp}))
 			if state.shrine_hp <= 0:
 				_handle_defeat()
 				return
@@ -250,7 +253,7 @@ func continue_endless() -> bool:
 	state.round_spirit_rerolls_used = 0
 	state.build_countdown = balance.build_countdown_seconds
 	state.phase = Enums.RunPhase.BUILD
-	events.emit_signal("log_message", "進入無盡模式：第 %d 波！" % state.wave_number)
+	events.emit_signal("log_message", App.l10n.t("log.endless_enter", {"wave": state.wave_number}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -267,13 +270,16 @@ func debug_jump_to_wave(target_wave: int) -> void:
 	state.phase = Enums.RunPhase.BUILD
 	state.round_spirit_rerolls_used = 0
 	state.build_countdown = balance.build_countdown_seconds
-	events.emit_signal("log_message", "[Debug] 已跳至第 %d 波（佈陣階段）" % state.wave_number)
+	events.emit_signal("log_message", App.l10n.t("log.debug_jump", {"wave": state.wave_number}))
 	events.emit_signal("state_changed")
 
 func _handle_wave_cleared() -> void:
 	var cleared_wave: int = state.wave_number
 	state.spirit += state.active_wave.clear_bonus_spirit
-	events.emit_signal("log_message", "第 %d 波清場！獲得 %d 靈力" % [cleared_wave, state.active_wave.clear_bonus_spirit])
+	events.emit_signal("log_message", App.l10n.t("log.wave_clear", {
+		"wave": cleared_wave,
+		"bonus": state.active_wave.clear_bonus_spirit,
+	}))
 
 	events.emit_signal("combat_intensity_changed", false)
 	if state.meta_profile != null and state.map_data != null:
@@ -290,7 +296,7 @@ func _handle_wave_cleared() -> void:
 		state.last_magatama_earned = earned
 		events.emit_sfx("victory")
 		events.emit_signal("wave_cleared", cleared_wave)
-		events.emit_signal("log_message", "【結界圓滿】通關 20 波！獲得 %d 勾玉，可選擇進入無盡模式！" % earned)
+		events.emit_signal("log_message", App.l10n.t("log.victory", {"earned": earned}))
 		events.emit_signal("run_finished", true, earned)
 		events.emit_signal("state_changed")
 		return
@@ -332,7 +338,7 @@ func _handle_defeat() -> void:
 			state.meta_profile.magatama += earned
 	state.last_magatama_earned = earned
 	events.emit_sfx("defeat")
-	events.emit_signal("log_message", "【結界破碎】止步第 %d 波，獲得 %d 勾玉" % [state.wave_number, earned])
+	events.emit_signal("log_message", App.l10n.t("log.defeat", {"wave": state.wave_number, "earned": earned}))
 	events.emit_signal("run_finished", false, earned)
 	events.emit_signal("state_changed")
 
@@ -378,7 +384,7 @@ func _ensure_path_or_break_blockers() -> Array[Vector2i]:
 		pathfinder.set_cell_type(c, Enums.CellType.EMPTY)
 
 	if not broken.is_empty():
-		events.emit_signal("log_message", "【異常防卡死】偵測到路徑封死，已自動破除 %d 格阻擋物！" % broken.size())
+		events.emit_signal("log_message", App.l10n.t("log.emergency_break", {"count": broken.size()}))
 		events.emit_signal("emergency_blocks_broken", broken)
 		events.emit_signal("state_changed")
 	return broken

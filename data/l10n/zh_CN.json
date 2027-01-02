@@ -226,6 +226,7 @@
 	"log.infuse_tower": "【单塔注灵】{name} 注灵至 +{lv}（消耗 {cost} 灵力）",
 	"log.lantern_locked": "战斗中迷宫已锁定，无法拆除石灯",
 	"log.lantern_removed": "已破除 {cell} 的封印石灯（消耗 {cost} 灵力）",
+	"log.snapshot_loaded": "已读取续玩存档：第 {wave} 波",
 
 	"enemy.ink_wisp": "墨影灵",
 	"enemy.paper_crane_spirit": "玄鹤飞灵（空军）",

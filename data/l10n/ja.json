@@ -226,6 +226,7 @@
 	"log.infuse_tower": "【単体注霊】{name} を +{lv} へ強化（霊力 -{cost}）",
 	"log.lantern_locked": "戦闘中は迷宮が固定され、石灯籠を撤去できません",
 	"log.lantern_removed": "{cell} の石灯籠を撤去しました（霊力 -{cost}）",
+	"log.snapshot_loaded": "中断セーブを読み込みました：第{wave}波",
 
 	"enemy.ink_wisp": "墨影霊",
 	"enemy.paper_crane_spirit": "玄鶴飛霊（飛行）",

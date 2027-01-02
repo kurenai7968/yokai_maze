@@ -111,7 +111,7 @@ func _build_ui() -> void:
 	btn_col.add_child(btn_insp_craft)
 
 	btn_insp_cancel = Button.new()
-	btn_insp_cancel.text = "取消重放"
+	btn_insp_cancel.text = App.l10n.t("inspector.cancel_replace") if App != null and App.l10n != null else "取消重放"
 	btn_insp_cancel.custom_minimum_size = Vector2(108, 46)
 	btn_insp_cancel.visible = false
 	SumiTheme.style_accent_button(btn_insp_cancel, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
@@ -169,22 +169,31 @@ func refresh(scope: BattleScope, selected_tower_id: int) -> void:
 
 	var dmg: float = _scope.economy.get_tower_effective_damage(t)
 	var dps: float = _scope.economy.get_tower_effective_dps(t)
-	var inf_tag: String = "・注靈+%d" % t.infuse_level if t.infuse_level > 0 else ""
-	var cand_tag: String = "・候選" if t.is_candidate else ""
+	var inf_tag: String = App.l10n.t("inspector.infuse_tag", {"lv": t.infuse_level}) if t.infuse_level > 0 else ""
+	var cand_tag: String = App.l10n.t("inspector.candidate_tag") if t.is_candidate else ""
 	lbl_insp_title.text = "【%s】%s（%s%s%s）" % [sd.kanji_seal, sd.display_name, Enums.tier_name(t.tier), inf_tag, cand_tag]
-	lbl_insp_stats.text = "攻 %.0f  ｜  速 %.2f/s  ｜  DPS %.0f  ｜  程 %.1f" % [dmg, sd.attack_speed, dps, sd.attack_range]
+	lbl_insp_stats.text = App.l10n.t("inspector.stats", {
+		"dmg": "%.0f" % dmg,
+		"spd": "%.2f" % sd.attack_speed,
+		"dps": "%.0f" % dps,
+		"rng": "%.1f" % sd.attack_range,
+	})
 	lbl_insp_desc.text = "%s（%s）" % [sd.description, Enums.target_mode_name(sd.target_mode)]
-	lbl_insp_perf.text = "本回合候選，可點「取消重放」改放其他位置" if t.is_candidate else "總傷 %.0f  ｜  擊破 %d" % [t.total_damage_dealt, t.kills]
+	lbl_insp_perf.text = App.l10n.t("inspector.candidate_hint") if t.is_candidate else App.l10n.t("inspector.perf", {
+		"dmg": "%.0f" % t.total_damage_dealt,
+		"kills": t.kills,
+	})
 	btn_insp_priority.visible = not t.is_candidate
-	btn_insp_priority.text = "索敵：%s" % Enums.target_priority_name(t.target_priority)
+	btn_insp_priority.text = App.l10n.t("inspector.priority", {"priority": Enums.target_priority_name(t.target_priority)})
 	if btn_insp_cancel != null:
+		btn_insp_cancel.text = App.l10n.t("inspector.cancel_replace")
 		btn_insp_cancel.visible = t.is_candidate and _scope.build_pick.can_cancel_candidate(t.instance_id)
 
 	if btn_insp_infuse != null:
 		var inf_cost: int = App.balance.get_tower_infuse_cost(t.infuse_level)
 		var can_inf: bool = _scope.economy.can_infuse_tower(t.instance_id)
 		btn_insp_infuse.visible = not t.is_candidate
-		btn_insp_infuse.text = "注靈+%d ◆%d" % [t.infuse_level + 1, inf_cost]
+		btn_insp_infuse.text = App.l10n.t("inspector.infuse_btn", {"lv": t.infuse_level + 1, "cost": inf_cost})
 		btn_insp_infuse.disabled = not can_inf
 		if can_inf:
 			SumiTheme.style_accent_button(btn_insp_infuse, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))
@@ -201,6 +210,9 @@ func refresh(scope: BattleScope, selected_tower_id: int) -> void:
 			_insp_craft_recipe_id = entry["recipe"].id
 			var bonus_lv: int = int(entry.get("total_infuse_bonus", 0))
 			var b_suffix: String = " (+%d)" % bonus_lv if bonus_lv > 0 else ""
-			btn_insp_craft.text = "★ 結印 %s%s" % [entry["recipe"].display_name, b_suffix]
+			btn_insp_craft.text = App.l10n.t("inspector.craft_btn", {
+				"name": entry["recipe"].display_name,
+				"bonus": b_suffix,
+			})
 			break
 	btn_insp_craft.visible = not _insp_craft_recipe_id.is_empty()

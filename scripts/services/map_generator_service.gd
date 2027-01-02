@@ -23,15 +23,22 @@ func generate(p_seed: int = 0) -> MapData:
 		if candidate != null and validate_map(candidate):
 			return candidate
 
+	var seed_txt := "%06d" % actual_seed
+	var mult_txt := "%.2f" % balance.random_magatama_multiplier
+	var rand_name := "隨機結界 #%s" % seed_txt
+	var rand_desc := "隨機生成之結界佈局（種子碼 #%s，勾玉倍率 ×%s）。" % [seed_txt, mult_txt]
+	if App != null and App.l10n != null:
+		rand_name = App.l10n.t("map.random_name", {"seed": seed_txt})
+		rand_desc = App.l10n.t("map.random_fallback_desc", {"seed": seed_txt, "mult": mult_txt})
 	return MapData.create(
 		"random_%06d" % actual_seed,
-		"隨機結界 #%06d" % actual_seed,
+		rand_name,
 		balance.map_grid_size,
 		Vector2i(0, 5),
 		Vector2i(18, 5),
 		[Vector2i(5, 2), Vector2i(9, 8), Vector2i(13, 2)],
 		[Vector2i(3, 5), Vector2i(7, 5), Vector2i(11, 5), Vector2i(15, 5)],
-		"隨機生成之結界佈局（種子碼 #%06d，勾玉倍率 ×%.2f）。" % [actual_seed, balance.random_magatama_multiplier],
+		rand_desc,
 		2,
 		true,
 		actual_seed,
@@ -104,20 +111,32 @@ func _try_build_candidate(rng: RandomNumberGenerator, actual_seed: int) -> MapDa
 			continue
 		obstacles.append(cell)
 
+	var seed_txt := "%06d" % actual_seed
+	var mult_txt := "%.2f" % balance.random_magatama_multiplier
+	var rand_name := "隨機結界 #%s" % seed_txt
+	var rand_desc := "隨機生成之結界佈局（%d 鳥居・%d 巨石｜種子碼 #%s｜勾玉 ×%s）。" % [
+		checkpoints.size(),
+		obstacles.size(),
+		seed_txt,
+		mult_txt,
+	]
+	if App != null and App.l10n != null:
+		rand_name = App.l10n.t("map.random_name", {"seed": seed_txt})
+		rand_desc = App.l10n.t("map.random_desc", {
+			"cp": checkpoints.size(),
+			"obs": obstacles.size(),
+			"seed": seed_txt,
+			"mult": mult_txt,
+		})
 	return MapData.create(
 		"random_%06d" % actual_seed,
-		"隨機結界 #%06d" % actual_seed,
+		rand_name,
 		grid_size,
 		spawn,
 		goal,
 		checkpoints,
 		obstacles,
-		"隨機生成之結界佈局（%d 鳥居・%d 巨石｜種子碼 #%06d｜勾玉 ×%.2f）。" % [
-			checkpoints.size(),
-			obstacles.size(),
-			actual_seed,
-			balance.random_magatama_multiplier,
-		],
+		rand_desc,
 		2 if cp_count == 3 else 3,
 		true,
 		actual_seed,

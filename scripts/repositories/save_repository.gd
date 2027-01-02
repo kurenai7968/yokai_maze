@@ -59,9 +59,15 @@ func get_snapshot_summary() -> Dictionary:
 		return {"exists": false}
 	var map_id := str(snap.get("map_id", "shrine_courtyard"))
 	var map_name := str(snap.get("map_name", ""))
-	if map_name.is_empty() and data_repo != null:
+	if snap.has("map_data") and typeof(snap["map_data"]) == TYPE_DICTIONARY:
+		var random_map := MapData.from_dict(snap["map_data"])
+		map_name = random_map.get_localized_name()
+	elif data_repo != null:
 		var m := data_repo.get_map(map_id)
-		map_name = m.display_name if m != null else map_id
+		if m != null:
+			map_name = m.get_localized_name()
+	if map_name.is_empty():
+		map_name = map_id
 	return {
 		"exists": true,
 		"map_id": map_id,

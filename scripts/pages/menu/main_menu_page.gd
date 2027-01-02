@@ -6,10 +6,19 @@ var _root_margin: MarginContainer
 var _lbl_magatama: Label
 var _btn_bgm: Button
 var _btn_sfx: Button
+var _btn_lang: Button
 var _btn_continue: Button
+var _btn_start: Button
+var _btn_shrine: Button
+var _btn_codex: Button
+var _btn_back: Button
+var _btn_enter: Button
+var _lbl_title: Label
+var _lbl_sub: Label
+var _lbl_mode_header: Label
 var _lbl_talisman_hint: Label
 
-# Direct 3-mode selector (一般結界 / 隨機結界 / 無盡模式) lives on Page 2
+# Direct 3-mode selector lives on Page 2
 var _mode_buttons: Dictionary = {}  # Enums.RunMode -> Button
 var _lbl_mode_info: Label
 
@@ -32,6 +41,38 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_show_lobby_page()
 	_refresh_ui()
+	if App.l10n != null and not App.l10n.locale_changed.is_connected(_on_locale_changed):
+		App.l10n.locale_changed.connect(_on_locale_changed)
+
+func _on_locale_changed(_locale_code: String = "") -> void:
+	_refresh_localized_texts()
+	_refresh_ui()
+
+func _refresh_localized_texts() -> void:
+	App.initialize_if_needed()
+	if _lbl_title != null:
+		_lbl_title.text = App.l10n.t("app.title")
+		SumiTheme.apply_display_font(_lbl_title, 30)
+	if _lbl_sub != null:
+		_lbl_sub.text = App.l10n.t("app.subtitle")
+	if _btn_start != null:
+		_btn_start.text = App.l10n.t("menu.start_game")
+	if _btn_shrine != null:
+		_btn_shrine.text = App.l10n.t("menu.shrine_btn")
+	if _btn_codex != null:
+		_btn_codex.text = App.l10n.t("menu.codex_btn")
+	if _btn_back != null:
+		_btn_back.text = App.l10n.t("menu.back")
+	if _lbl_mode_header != null:
+		_lbl_mode_header.text = App.l10n.t("menu.select_mode_header")
+	if _btn_enter != null:
+		_btn_enter.text = App.l10n.t("menu.enter_barrier")
+	if _btn_lang != null and App.l10n != null:
+		_btn_lang.text = L10nService.get_locale_short_label(App.l10n.current_locale)
+	if _meta_overlay != null and _meta_overlay.visible:
+		_meta_overlay.refresh()
+	if _codex_overlay != null and _codex_overlay.visible:
+		_codex_overlay.refresh()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -113,6 +154,12 @@ func _build_ui() -> void:
 	_btn_sfx.pressed.connect(_toggle_sfx)
 	top_row.add_child(_btn_sfx)
 
+	_btn_lang = Button.new()
+	_btn_lang.custom_minimum_size = Vector2(78, 44)
+	SumiTheme.style_pill_button(_btn_lang)
+	_btn_lang.pressed.connect(_cycle_locale)
+	top_row.add_child(_btn_lang)
+
 	var center_hero := CenterContainer.new()
 	center_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -166,27 +213,26 @@ func _build_lobby_card() -> PanelContainer:
 	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	brand_row.add_child(title_box)
 
-	var lbl_title := Label.new()
-	lbl_title.text = "《百鬼結界 TD》"
-	lbl_title.add_theme_font_size_override("font_size", 30)
-	lbl_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	title_box.add_child(lbl_title)
+	_lbl_title = Label.new()
+	_lbl_title.add_theme_font_size_override("font_size", 30)
+	_lbl_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	SumiTheme.apply_display_font(_lbl_title, 30)
+	title_box.add_child(_lbl_title)
 
-	var lbl_sub := Label.new()
-	lbl_sub.text = "Yokai Maze ｜ 和紙水墨迷宮塔防"
-	lbl_sub.add_theme_font_size_override("font_size", 14)
-	lbl_sub.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
-	title_box.add_child(lbl_sub)
+	_lbl_sub = Label.new()
+	_lbl_sub.add_theme_font_size_override("font_size", 14)
+	_lbl_sub.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
+	_lbl_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_box.add_child(_lbl_sub)
 
 	menu_vbox.add_child(HSeparator.new())
 
-	var btn_start := Button.new()
-	btn_start.text = "開始遊戲"
-	btn_start.custom_minimum_size = Vector2(0, 54)
-	btn_start.add_theme_font_size_override("font_size", 20)
-	SumiTheme.style_accent_button(btn_start, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
-	btn_start.pressed.connect(_on_start_pressed)
-	menu_vbox.add_child(btn_start)
+	_btn_start = Button.new()
+	_btn_start.custom_minimum_size = Vector2(0, 54)
+	_btn_start.add_theme_font_size_override("font_size", 20)
+	SumiTheme.style_accent_button(_btn_start, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
+	_btn_start.pressed.connect(_on_start_pressed)
+	menu_vbox.add_child(_btn_start)
 
 	_btn_continue = Button.new()
 	_btn_continue.custom_minimum_size = Vector2(0, 48)
@@ -198,30 +244,28 @@ func _build_lobby_card() -> PanelContainer:
 	sub_row.add_theme_constant_override("separation", 12)
 	menu_vbox.add_child(sub_row)
 
-	var btn_shrine := Button.new()
-	btn_shrine.text = "陰陽神龕\n強化・解放"
-	btn_shrine.custom_minimum_size = Vector2(0, 58)
-	btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_shrine.add_theme_font_size_override("font_size", 15)
-	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 14)
-	btn_shrine.pressed.connect(func():
+	_btn_shrine = Button.new()
+	_btn_shrine.custom_minimum_size = Vector2(0, 58)
+	_btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_shrine.add_theme_font_size_override("font_size", 15)
+	SumiTheme.style_accent_button(_btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 14)
+	_btn_shrine.pressed.connect(func():
 		MobileUX.haptic_tap()
 		App.audio.play("tap")
 		_meta_overlay.open(App.save_repo.current_profile)
 	)
-	sub_row.add_child(btn_shrine)
+	sub_row.add_child(_btn_shrine)
 
-	var btn_codex := Button.new()
-	btn_codex.text = "百鬼圖鑑\n式神・結印"
-	btn_codex.custom_minimum_size = Vector2(0, 58)
-	btn_codex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_codex.add_theme_font_size_override("font_size", 15)
-	btn_codex.pressed.connect(func():
+	_btn_codex = Button.new()
+	_btn_codex.custom_minimum_size = Vector2(0, 58)
+	_btn_codex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_codex.add_theme_font_size_override("font_size", 15)
+	_btn_codex.pressed.connect(func():
 		MobileUX.haptic_tap()
 		App.audio.play("tap")
 		_codex_overlay.open(App.save_repo.current_profile, null)
 	)
-	sub_row.add_child(btn_codex)
+	sub_row.add_child(_btn_codex)
 
 	_lbl_talisman_hint = Label.new()
 	_lbl_talisman_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -245,19 +289,17 @@ func _build_mode_card() -> PanelContainer:
 	hdr.add_theme_constant_override("separation", 10)
 	mode_vbox.add_child(hdr)
 
-	var btn_back := Button.new()
-	btn_back.text = "← 返回"
-	btn_back.custom_minimum_size = Vector2(96, 44)
-	btn_back.pressed.connect(_on_back_to_lobby_pressed)
-	hdr.add_child(btn_back)
+	_btn_back = Button.new()
+	_btn_back.custom_minimum_size = Vector2(96, 44)
+	_btn_back.pressed.connect(_on_back_to_lobby_pressed)
+	hdr.add_child(_btn_back)
 
-	var lbl_hdr := Label.new()
-	lbl_hdr.text = "【選擇結界模式】"
-	lbl_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_hdr.add_theme_font_size_override("font_size", 22)
-	lbl_hdr.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	hdr.add_child(lbl_hdr)
+	_lbl_mode_header = Label.new()
+	_lbl_mode_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_mode_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_mode_header.add_theme_font_size_override("font_size", 22)
+	_lbl_mode_header.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	hdr.add_child(_lbl_mode_header)
 
 	var hdr_pad := Control.new()
 	hdr_pad.custom_minimum_size = Vector2(96, 0)
@@ -285,13 +327,12 @@ func _build_mode_card() -> PanelContainer:
 	_lbl_mode_info.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	mode_vbox.add_child(_lbl_mode_info)
 
-	var btn_enter := Button.new()
-	btn_enter.text = "進入結界"
-	btn_enter.custom_minimum_size = Vector2(0, 54)
-	btn_enter.add_theme_font_size_override("font_size", 20)
-	SumiTheme.style_accent_button(btn_enter, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
-	btn_enter.pressed.connect(_on_enter_barrier_pressed)
-	mode_vbox.add_child(btn_enter)
+	_btn_enter = Button.new()
+	_btn_enter.custom_minimum_size = Vector2(0, 54)
+	_btn_enter.add_theme_font_size_override("font_size", 20)
+	SumiTheme.style_accent_button(_btn_enter, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 14)
+	_btn_enter.pressed.connect(_on_enter_barrier_pressed)
+	mode_vbox.add_child(_btn_enter)
 
 	return mode_card
 
@@ -345,13 +386,13 @@ func _refresh_mode_selector() -> void:
 		var is_sel: bool = (mode_id == selected_run_mode)
 		match mode_id:
 			Enums.RunMode.STANDARD:
-				btn.text = "一般結界\n標準 ×1.0"
+				btn.text = App.l10n.t("menu.mode_standard_btn")
 				btn.disabled = false
 			Enums.RunMode.RANDOM:
-				btn.text = "隨機結界\n勾玉 ×1.25"
+				btn.text = App.l10n.t("menu.mode_random_btn")
 				btn.disabled = false
 			Enums.RunMode.ENDLESS:
-				btn.text = "無盡模式\n突破20波" if endless_ok else "無盡模式\n通關後解鎖"
+				btn.text = App.l10n.t("menu.mode_endless_btn") if endless_ok else App.l10n.t("menu.mode_endless_locked")
 				btn.disabled = not endless_ok
 
 		if is_sel:
@@ -374,44 +415,45 @@ func _refresh_mode_selector() -> void:
 				var best_w := int(rec["best_wave"])
 				var stamp := prof.get_map_stamp("shrine_courtyard") if prof != null else ""
 				var stamp_txt := "【%s】" % stamp if not stamp.is_empty() else ""
-				_lbl_mode_info.text = "古社幽庭・標準 20 波%s ｜ 最高：%s" % [
-					stamp_txt,
-					("W%d" % best_w) if best_w > 0 else "未挑戰",
-				]
+				_lbl_mode_info.text = App.l10n.t("menu.mode_standard_info", {
+					"stamp": stamp_txt,
+					"best": ("W%d" % best_w) if best_w > 0 else App.l10n.t("common.unattempted"),
+				})
 			Enums.RunMode.RANDOM:
 				var rec_r := prof.get_map_record("random") if prof != null else {"best_wave": 0, "cleared": false}
 				var best_r := int(rec_r["best_wave"])
-				_lbl_mode_info.text = "隨機鳥居與巨石（含種子碼）｜ 勾玉倍率 ×1.25 ｜ 最高：%s" % [
-					("W%d" % best_r) if best_r > 0 else "未挑戰",
-				]
+				_lbl_mode_info.text = App.l10n.t("menu.mode_random_info", {
+					"best": ("W%d" % best_r) if best_r > 0 else App.l10n.t("common.unattempted"),
+				})
 			Enums.RunMode.ENDLESS:
 				var rec_e := prof.get_map_record("endless") if prof != null else {"best_wave": 0, "cleared": false}
 				var best_e := int(rec_e["best_wave"])
-				_lbl_mode_info.text = "無盡挑戰・直通第 20 波以上突破極限 ｜ 最高：%s" % [
-					("W%d" % best_e) if best_e > 0 else "未挑戰",
-				]
+				_lbl_mode_info.text = App.l10n.t("menu.mode_endless_info", {
+					"best": ("W%d" % best_e) if best_e > 0 else App.l10n.t("common.unattempted"),
+				})
 
 func _refresh_ui() -> void:
+	_refresh_localized_texts()
 	var prof := App.save_repo.current_profile
 	if prof != null:
-		_lbl_magatama.text = "◇ 勾玉 %d  ｜  改命 %d  ｜  御守 %d/%d" % [
-			prof.magatama,
-			prof.get_max_rerolls(),
-			prof.equipped_talismans.size(),
-			prof.talisman_slot_count,
-		]
+		_lbl_magatama.text = App.l10n.t("menu.status_bar", {
+			"magatama": prof.magatama,
+			"rerolls": prof.get_max_rerolls(),
+			"equipped": prof.equipped_talismans.size(),
+			"slots": prof.talisman_slot_count,
+		})
 		var tal_names: PackedStringArray = []
 		for sid in prof.equipped_talismans:
 			var sd: ShikigamiData = App.data_repo.shikigami_by_id.get(sid)
 			tal_names.append(sd.display_name if sd != null else sid)
-		var tal_txt := "、".join(tal_names) if not tal_names.is_empty() else "未裝備（可於神龕配置）"
-		_lbl_talisman_hint.text = "出戰御守：%s" % tal_txt
+		var tal_txt := App.l10n.t("common.list_sep").join(tal_names) if not tal_names.is_empty() else App.l10n.t("menu.talisman_none")
+		_lbl_talisman_hint.text = App.l10n.t("menu.talisman_hint", {"list": tal_txt})
 
 	_refresh_mode_selector()
 
 	if App != null and App.audio != null:
-		_btn_bgm.text = "音樂：關" if App.audio.bgm_muted else "音樂：開"
-		_btn_sfx.text = "音效：關" if App.audio.muted else "音效：開"
+		_btn_bgm.text = App.l10n.t("common.bgm_off") if App.audio.bgm_muted else App.l10n.t("common.bgm_on")
+		_btn_sfx.text = App.l10n.t("common.sfx_off") if App.audio.muted else App.l10n.t("common.sfx_on")
 		App.audio.set_combat_intensity(false)
 		App.audio.ensure_bgm_playing()
 
@@ -419,18 +461,31 @@ func _refresh_ui() -> void:
 	if bool(snap_info.get("exists", false)):
 		var w_txt := "W%d%s" % [
 			int(snap_info["wave_number"]),
-			" 無盡" if bool(snap_info["endless_mode"]) else "",
+			App.l10n.t("menu.endless_tag") if bool(snap_info["endless_mode"]) else "",
 		]
-		_btn_continue.text = "繼續遊戲（%s・%s）" % [str(snap_info["map_name"]), w_txt]
+		_btn_continue.text = App.l10n.t("menu.continue_with_info", {
+			"map": str(snap_info["map_name"]),
+			"wave": w_txt,
+		})
 		_btn_continue.disabled = false
 		SumiTheme.style_accent_button(_btn_continue, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08), Color("#FAF6EE"), 14)
 	else:
-		_btn_continue.text = "繼續遊戲（尚無存檔進度）"
+		_btn_continue.text = App.l10n.t("menu.continue_empty")
 		_btn_continue.disabled = true
 		_btn_continue.remove_theme_stylebox_override("normal")
 		_btn_continue.remove_theme_stylebox_override("hover")
 		_btn_continue.remove_theme_stylebox_override("pressed")
 		_btn_continue.remove_theme_color_override("font_color")
+
+func _cycle_locale() -> void:
+	MobileUX.haptic_tap()
+	App.audio.play("tap")
+	var locales: Array[String] = L10nService.SUPPORTED_LOCALES
+	var idx: int = locales.find(App.l10n.current_locale)
+	var next_code: String = locales[(idx + 1) % locales.size()]
+	App.meta_service.set_locale(next_code)
+	_refresh_localized_texts()
+	_refresh_ui()
 
 func _toggle_bgm() -> void:
 	MobileUX.haptic_tap()

@@ -8,8 +8,42 @@ signal request_return_menu
 
 var _lbl_banner: Label
 var _lbl_summary: Label
+var _mvp_hdr: Label
 var _mvp_list: VBoxContainer
 var _btn_endless: Button
+var _btn_shrine: Button
+var _btn_retry: Button
+var _btn_menu: Button
+var _last_scope: BattleScope
+var _last_victory: bool = false
+var _last_earned: int = 0
+
+func _ready() -> void:
+	super._ready()
+	App.initialize_if_needed()
+	if App.l10n != null and not App.l10n.locale_changed.is_connected(_on_locale_changed):
+		App.l10n.locale_changed.connect(_on_locale_changed)
+	_refresh_chrome()
+
+func _on_locale_changed(_locale_code: String = "") -> void:
+	_refresh_chrome()
+	if visible and _last_scope != null:
+		show_result(_last_scope, _last_victory, _last_earned)
+
+func _refresh_chrome() -> void:
+	App.initialize_if_needed()
+	if _lbl_banner != null:
+		SumiTheme.apply_display_font(_lbl_banner, 26)
+	if _mvp_hdr != null:
+		_mvp_hdr.text = App.l10n.t("result.mvp_header")
+	if _btn_endless != null:
+		_btn_endless.text = App.l10n.t("result.btn_endless")
+	if _btn_shrine != null:
+		_btn_shrine.text = App.l10n.t("result.btn_shrine")
+	if _btn_retry != null:
+		_btn_retry.text = App.l10n.t("result.btn_retry")
+	if _btn_menu != null:
+		_btn_menu.text = App.l10n.t("result.btn_menu")
 
 func _is_backdrop_closeable() -> bool:
 	return false
@@ -29,13 +63,20 @@ func _get_pop_duration() -> float:
 func show_result(scope: BattleScope, victory: bool, magatama_earned: int) -> void:
 	if scope == null:
 		return
-	MobileUX.haptic_heavy()
+	var is_reshow := (_last_scope == scope and visible)
+	_last_scope = scope
+	_last_victory = victory
+	_last_earned = magatama_earned
+	if not is_reshow:
+		MobileUX.haptic_heavy()
+	App.initialize_if_needed()
+	_refresh_chrome()
 
 	if victory:
-		_lbl_banner.text = "【結界圓滿・大捷】"
+		_lbl_banner.text = App.l10n.t("result.victory_banner")
 		_lbl_banner.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.12))
 	else:
-		_lbl_banner.text = "【結界破碎・再接再厲】"
+		_lbl_banner.text = App.l10n.t("result.defeat_banner")
 		_lbl_banner.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 
 	var map_name: String = scope.state.map_data.display_name if scope.state.map_data != null else ""
@@ -43,13 +84,13 @@ func show_result(scope: BattleScope, victory: bool, magatama_earned: int) -> voi
 	var cleared_waves: int = scope.state.wave_number if victory else maxi(0, scope.state.wave_number - 1)
 	var mult: float = scope.state.map_data.magatama_multiplier if scope.state.map_data != null else 1.0
 	var mult_badge: String = "（×%.2f）" % mult if mult > 1.0 else ""
-	_lbl_summary.text = "結界：%s ｜ 通過波次：第 %d 波 ｜ 獲得勾玉：+%d%s（總持有 %d）" % [
-		map_name,
-		cleared_waves,
-		magatama_earned,
-		mult_badge,
-		total_mag,
-	]
+	_lbl_summary.text = App.l10n.t("result.summary", {
+		"map": map_name,
+		"waves": cleared_waves,
+		"earned": magatama_earned,
+		"mult": mult_badge,
+		"total": total_mag,
+	})
 
 	_btn_endless.visible = victory and (scope.state.phase == Enums.RunPhase.VICTORY)
 	_rebuild_mvp_list(scope)
@@ -63,6 +104,8 @@ func _build_card_content(root: VBoxContainer) -> void:
 	_lbl_banner = Label.new()
 	_lbl_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_banner.add_theme_font_size_override("font_size", 26)
+	_lbl_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	SumiTheme.apply_display_font(_lbl_banner, 26)
 	root.add_child(_lbl_banner)
 
 	_lbl_summary = Label.new()
@@ -73,11 +116,11 @@ func _build_card_content(root: VBoxContainer) -> void:
 
 	root.add_child(HSeparator.new())
 
-	var mvp_hdr := Label.new()
-	mvp_hdr.text = "本局 MVP 式神傷害排行"
-	mvp_hdr.add_theme_font_size_override("font_size", 16)
-	mvp_hdr.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
-	root.add_child(mvp_hdr)
+	_mvp_hdr = Label.new()
+	_mvp_hdr.add_theme_font_size_override("font_size", 16)
+	_mvp_hdr.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
+	_mvp_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(_mvp_hdr)
 
 	_mvp_list = VBoxContainer.new()
 	_mvp_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -91,7 +134,7 @@ func _build_card_content(root: VBoxContainer) -> void:
 	root.add_child(btn_row)
 
 	_btn_endless = Button.new()
-	_btn_endless.text = "進入無盡模式"
+	_btn_endless.text = App.l10n.t("result.btn_endless") if App != null and App.l10n != null else "進入無盡模式"
 	_btn_endless.custom_minimum_size = Vector2(0, 50)
 	_btn_endless.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	SumiTheme.style_accent_button(_btn_endless, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))
@@ -101,34 +144,32 @@ func _build_card_content(root: VBoxContainer) -> void:
 	)
 	btn_row.add_child(_btn_endless)
 
-	var btn_shrine := Button.new()
-	btn_shrine.text = "神龕強化"
-	btn_shrine.custom_minimum_size = Vector2(0, 50)
-	btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1))
-	btn_shrine.pressed.connect(func(): emit_signal("request_open_shrine"))
-	btn_row.add_child(btn_shrine)
+	_btn_shrine = Button.new()
+	_btn_shrine.custom_minimum_size = Vector2(0, 50)
+	_btn_shrine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	SumiTheme.style_accent_button(_btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1))
+	_btn_shrine.pressed.connect(func(): emit_signal("request_open_shrine"))
+	btn_row.add_child(_btn_shrine)
 
-	var btn_retry := Button.new()
-	btn_retry.text = "再戰一局"
-	btn_retry.custom_minimum_size = Vector2(0, 50)
-	btn_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	SumiTheme.style_accent_button(btn_retry, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
-	btn_retry.pressed.connect(func():
+	_btn_retry = Button.new()
+	_btn_retry.custom_minimum_size = Vector2(0, 50)
+	_btn_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	SumiTheme.style_accent_button(_btn_retry, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+	_btn_retry.pressed.connect(func():
 		hide_overlay()
 		emit_signal("request_restart")
 	)
-	btn_row.add_child(btn_retry)
+	btn_row.add_child(_btn_retry)
 
-	var btn_menu := Button.new()
-	btn_menu.text = "返回主選單"
-	btn_menu.custom_minimum_size = Vector2(0, 50)
-	btn_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_menu.pressed.connect(func():
+	_btn_menu = Button.new()
+	_btn_menu.custom_minimum_size = Vector2(0, 50)
+	_btn_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_menu.pressed.connect(func():
 		hide_overlay()
 		emit_signal("request_return_menu")
 	)
-	btn_row.add_child(btn_menu)
+	btn_row.add_child(_btn_menu)
+	_refresh_chrome()
 
 func _rebuild_mvp_list(scope: BattleScope) -> void:
 	for c in _mvp_list.get_children():
@@ -137,7 +178,7 @@ func _rebuild_mvp_list(scope: BattleScope) -> void:
 	var mvps := scope.state.get_mvp_towers(4)
 	if mvps.is_empty():
 		var empty := Label.new()
-		empty.text = "（本局尚無式神傷害紀錄）"
+		empty.text = App.l10n.t("result.mvp_empty")
 		empty.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 		_mvp_list.add_child(empty)
 		return
@@ -183,14 +224,16 @@ func _rebuild_mvp_list(scope: BattleScope) -> void:
 		var pct: float = (t.total_damage_dealt / maxf(1.0, total_all)) * 100.0
 		var lbl := Label.new()
 		var rank_prefix := "★ MVP " if idx == 0 else "#%d " % (idx + 1)
-		lbl.text = "%s%s（%s） — 總傷 %.0f（%.0f%%）｜ 擊破 %d" % [
-			rank_prefix,
-			sd.display_name if sd != null else t.shikigami_id,
-			Enums.tier_name(t.tier),
-			t.total_damage_dealt,
-			pct,
-			t.kills,
-		]
+		var infuse_tag := App.l10n.t("inspector.infuse_tag", {"lv": t.infuse_level}) if t.infuse_level > 0 else ""
+		lbl.text = App.l10n.t("result.mvp_row", {
+			"name": "%s%s" % [rank_prefix, sd.display_name if sd != null else t.shikigami_id],
+			"infuse": infuse_tag,
+			"tier": Enums.tier_name(t.tier),
+			"dmg": "%.0f" % t.total_damage_dealt,
+			"pct": "%.0f" % pct,
+			"kills": t.kills,
+		})
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if idx == 0:
 			lbl.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 		info.add_child(lbl)

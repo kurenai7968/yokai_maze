@@ -15,6 +15,14 @@ func _ensure_assets() -> void:
 		App.initialize_if_needed()
 		asset_repo = App.asset_repo
 
+func _display_font(fallback: Font) -> Font:
+	_ensure_assets()
+	if asset_repo != null:
+		var disp := asset_repo.get_display_font()
+		if disp != null:
+			return disp
+	return fallback
+
 func draw_board(canvas: CanvasItem, scope: BattleScope, camera: BoardCamera, vfx: BoardVfx, view_state: Dictionary, font: Font, anim_time: float) -> void:
 	if scope == null or scope.state.map_data == null:
 		return
@@ -76,12 +84,13 @@ func draw_board(canvas: CanvasItem, scope: BattleScope, camera: BoardCamera, vfx
 			canvas.draw_line(p_rect.position + Vector2(6, 6), p_rect.end - Vector2(6, 6), Color("#B02020"), 3.0)
 			canvas.draw_line(Vector2(p_rect.end.x - 6, p_rect.position.y + 6), Vector2(p_rect.position.x + 6, p_rect.end.y - 6), Color("#B02020"), 3.0)
 
-	_draw_waypoint(canvas, camera, scope.state.map_data.spawn_cell, "入", Color("#2A547D"), font, "")
+	var stamp_font := _display_font(font)
+	_draw_waypoint(canvas, camera, scope.state.map_data.spawn_cell, "入", Color("#2A547D"), stamp_font, "")
 	var cp_labels: Array[String] = ["一", "二", "三", "四", "五"]
 	for i in range(scope.state.map_data.checkpoints.size()):
 		var lbl: String = cp_labels[i] if i < cp_labels.size() else str(i + 1)
-		_draw_waypoint(canvas, camera, scope.state.map_data.checkpoints[i], lbl, Color("#C43B2B"), font, "torii")
-	_draw_waypoint(canvas, camera, scope.state.map_data.goal_cell, "社", Color("#B58900"), font, "shrine")
+		_draw_waypoint(canvas, camera, scope.state.map_data.checkpoints[i], lbl, Color("#C43B2B"), stamp_font, "torii")
+	_draw_waypoint(canvas, camera, scope.state.map_data.goal_cell, "社", Color("#B58900"), stamp_font, "shrine")
 
 	var highlighted_recipe_tower_ids: Array = view_state.get("highlighted_recipe_tower_ids", [])
 	for t in scope.state.towers:
@@ -236,7 +245,7 @@ func _draw_tower(canvas: CanvasItem, camera: BoardCamera, vfx: BoardVfx, t: Towe
 		var draw_ink := Color(ink_col.r, ink_col.g, ink_col.b, cand_alpha)
 		_draw_shikigami_motif(canvas, t.shikigami_id, center, r * scale_x, draw_ink)
 		var kanji: String = s_data.kanji_seal if s_data != null else "?"
-		canvas.draw_string(font, center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, draw_ink)
+		canvas.draw_string(_display_font(font), center + Vector2(-9.0, 6.0), kanji, HORIZONTAL_ALIGNMENT_CENTER, 18.0, 16, draw_ink)
 
 	var draw_tier := Color(tier_col.r, tier_col.g, tier_col.b, ring_alpha)
 	canvas.draw_arc(center, r, 0.0, TAU, 24, draw_tier, 3.0 if t.tier >= Enums.Tier.VERMILION else 2.0)

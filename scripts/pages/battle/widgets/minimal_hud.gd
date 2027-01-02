@@ -78,7 +78,9 @@ var place_bubble: PanelContainer
 var _lbl_place_info: Label
 var _btn_place_ok: Button
 var _btn_place_cancel: Button
+var _btn_dismiss_tut: Button
 var _pending_cell: Vector2i = Vector2i(-1, -1)
+var _last_preview_info: Dictionary = {}
 
 var _bottom_host: VBoxContainer
 
@@ -96,6 +98,15 @@ var _paused_by_modal: bool = false
 func _ready() -> void:
 	theme = SumiTheme.create_theme()
 	_build_ui()
+	App.initialize_if_needed()
+	if App.l10n != null and not App.l10n.locale_changed.is_connected(_on_locale_changed):
+		App.l10n.locale_changed.connect(_on_locale_changed)
+
+func _on_locale_changed(_locale_code: String = "") -> void:
+	theme = SumiTheme.create_theme()
+	refresh_ui()
+	if _pending_cell.x >= 0:
+		_on_pending_cell_changed(_pending_cell, _last_preview_info)
 
 func _is_any_modal_open() -> bool:
 	if _settings_modal != null and _settings_modal.visible:
@@ -273,11 +284,10 @@ func _build_center_banners() -> void:
 	lbl_tutorial_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tut_row.add_child(lbl_tutorial_text)
 
-	var btn_dismiss_tut := Button.new()
-	btn_dismiss_tut.text = "知道了"
-	btn_dismiss_tut.custom_minimum_size = Vector2(74, 36)
-	btn_dismiss_tut.pressed.connect(_dismiss_tutorial)
-	tut_row.add_child(btn_dismiss_tut)
+	_btn_dismiss_tut = Button.new()
+	_btn_dismiss_tut.custom_minimum_size = Vector2(74, 36)
+	_btn_dismiss_tut.pressed.connect(_dismiss_tutorial)
+	tut_row.add_child(_btn_dismiss_tut)
 
 	lbl_air_warning = PanelContainer.new()
 	lbl_air_warning.add_theme_stylebox_override("panel", SumiTheme.make_pill(Color(0.89, 0.93, 0.97, 0.95), SumiTheme.COL_INDIGO, 2, 16, 7))
@@ -306,7 +316,7 @@ func _build_place_bubble() -> void:
 	h.add_child(_lbl_place_info)
 
 	_btn_place_ok = Button.new()
-	_btn_place_ok.text = "✓ 落子"
+	_btn_place_ok.text = App.l10n.t("place.confirm") if App != null and App.l10n != null else "✓ 落子"
 	_btn_place_ok.custom_minimum_size = Vector2(88, 42)
 	SumiTheme.style_accent_button(_btn_place_ok, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 10)
 	_btn_place_ok.pressed.connect(func():
@@ -482,25 +492,29 @@ func _refresh_inspector_card() -> void:
 
 func _on_pending_cell_changed(cell: Vector2i, preview_info: Dictionary) -> void:
 	_pending_cell = cell
+	_last_preview_info = preview_info
 	if cell.x < 0:
 		place_bubble.visible = false
 		return
+	App.initialize_if_needed()
+	if _btn_place_ok != null:
+		_btn_place_ok.text = App.l10n.t("place.confirm")
 	var valid := bool(preview_info.get("valid", false))
 	place_bubble.visible = true
 	_btn_place_ok.visible = valid
 	if valid:
 		var d: int = int(preview_info.get("delta_steps", 0))
 		if d > 0:
-			_lbl_place_info.text = "路徑 +%d 步" % d
+			_lbl_place_info.text = App.l10n.t("place.delta_pos", {"steps": d})
 			_lbl_place_info.add_theme_color_override("font_color", SumiTheme.COL_JADE)
 		elif d < 0:
-			_lbl_place_info.text = "路徑 %d 步" % d
+			_lbl_place_info.text = App.l10n.t("place.delta_neg", {"steps": d})
 			_lbl_place_info.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 		else:
-			_lbl_place_info.text = "步數不變"
+			_lbl_place_info.text = App.l10n.t("place.delta_zero")
 			_lbl_place_info.add_theme_color_override("font_color", SumiTheme.COL_INK_DARK)
 	else:
-		_lbl_place_info.text = str(preview_info.get("reason", "不可落子"))
+		_lbl_place_info.text = str(preview_info.get("reason", App.l10n.t("place.invalid")))
 		_lbl_place_info.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
 	call_deferred("_reposition_place_bubble")
 
@@ -557,6 +571,13 @@ func _sync_bottom_dock_visibility() -> void:
 func refresh_ui() -> void:
 	if scope == null or scope.state.map_data == null:
 		return
+	App.initialize_if_needed()
+	if _btn_dismiss_tut != null:
+		_btn_dismiss_tut.text = App.l10n.t("tutorial.got_it")
+	if _btn_place_ok != null:
+		_btn_place_ok.text = App.l10n.t("place.confirm")
+	if debug_panel != null:
+		debug_panel.refresh(scope)
 
 	var zoom_val := board_view.zoom_level if board_view != null else 1.0
 	if _top_hud != null:
@@ -585,15 +606,19 @@ func refresh_ui() -> void:
 	if show_tut:
 		match scope.state.phase:
 			Enums.RunPhase.BUILD:
-				lbl_tutorial_text.text = "【引導 1/3】點空格預覽路徑，點浮動「✓ 落子」或連點兩下放滿 4 隻！"
+				lbl_tutorial_text.text = App.l10n.t("tutorial.step1")
 			Enums.RunPhase.PICK:
-				lbl_tutorial_text.text = "【引導 2/3】點下方卡片保留 1 隻式神（2 同可直合），其餘化為石燈！"
+				lbl_tutorial_text.text = App.l10n.t("tutorial.step2")
 			Enums.RunPhase.COMBAT:
-				lbl_tutorial_text.text = "【引導 3/3】點式神可調索敵與單塔注靈，底部可升結界陣加傷或結印大妖怪！"
+				lbl_tutorial_text.text = App.l10n.t("tutorial.step3")
 
 	var upcoming := scope.combat.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK):
-		lbl_air_warning_text.text = "空軍預警：第 %d 波「%s」將無視石燈直線飛越！" % [upcoming.wave_number, upcoming.enemy_name]
+		lbl_air_warning_text.text = App.l10n.t("warning.air_wave", {
+			"wave": upcoming.wave_number,
+			"enemy": upcoming.enemy_name,
+		})
+		lbl_air_warning_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_air_warning.visible = true
 	else:
 		lbl_air_warning.visible = false

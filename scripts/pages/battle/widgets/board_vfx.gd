@@ -47,7 +47,7 @@ func on_combat_vfx(effect_kind: String, from_pos: Vector2, to_pos: Vector2, colo
 		var pop_col := color.darkened(0.15)
 		var label := str(int(roundf(damage)))
 		if effect_kind == "shred" or effect_kind == "frost_shred":
-			label += " 破"
+			label += App.l10n.t("vfx.shred_suffix") if App != null and App.l10n != null else " 破"
 		elif effect_kind == "burn" or effect_kind == "burn_slow":
 			pop_col = Color("#C84B31")
 		damage_popups.append({
@@ -71,11 +71,21 @@ func on_cell_vfx(effect_kind: String, cell: Vector2i, color: Color, label: Strin
 	if effect_kind == "synthesize":
 		MobileUX.haptic_heavy()
 		trigger_shake(5.5, 0.28)
-		_show_center_banner("【結印・%s】" % label, "大妖怪降臨結界！", Color("#C43B2B"), 1.85)
+		_show_center_banner(
+			_t("vfx.banner_seal_title", {"name": label}, "【結印・%s】" % label),
+			_t("vfx.banner_seal_sub", {}, "大妖怪降臨結界！"),
+			Color("#C43B2B"),
+			1.85
+		)
 	elif effect_kind == "merge":
 		MobileUX.haptic_heavy()
 		trigger_shake(3.2, 0.20)
-		_show_center_banner("【同回合直合・%s】" % label, "式神靈力昇華！", Color("#C6932B"), 1.35)
+		_show_center_banner(
+			_t("vfx.banner_merge_title", {"name": label}, "【同回合直合・%s】" % label),
+			_t("vfx.banner_merge_sub", {}, "式神靈力昇華！"),
+			Color("#C6932B"),
+			1.35
+		)
 
 func on_tower_attacked(tower_id: int) -> void:
 	_tower_attack_pulses[tower_id] = 0.22
@@ -83,12 +93,22 @@ func on_tower_attacked(tower_id: int) -> void:
 func on_boss_incoming(wave_number: int, boss_name: String) -> void:
 	MobileUX.haptic_heavy()
 	trigger_shake(4.5, 0.34)
-	_show_center_banner("【%s・降臨】" % boss_name, "第 %d 波首領襲來！" % wave_number, Color("#8E1F15"), 2.35)
+	_show_center_banner(
+		_t("vfx.banner_boss_title", {"name": boss_name}, "【%s・降臨】" % boss_name),
+		_t("vfx.banner_boss_sub", {"wave": wave_number}, "第 %d 波首領襲來！" % wave_number),
+		Color("#8E1F15"),
+		2.35
+	)
 
 func trigger_shake(intensity: float, duration: float) -> void:
 	_shake_intensity = maxf(_shake_intensity, intensity)
 	_shake_timer = maxf(_shake_timer, duration)
 	_shake_max = maxf(0.01, _shake_timer)
+
+func _t(key: String, params: Dictionary, fallback: String) -> String:
+	if App != null and App.l10n != null:
+		return App.l10n.t(key, params)
+	return fallback
 
 func _show_center_banner(main_txt: String, sub_txt: String, col: Color, duration: float) -> void:
 	_banner_text = main_txt
@@ -213,7 +233,12 @@ func _draw_center_banner(canvas: CanvasItem, font: Font) -> void:
 	var inner_col := _banner_color
 	inner_col.a = 0.92 * alpha
 	canvas.draw_rect(rect.grow(-5.0), inner_col, false, 1.8)
-	canvas.draw_string(font, Vector2(rect.position.x, rect.position.y + 30.0), _banner_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 22, inner_col)
+	var banner_font := font
+	if App != null and App.asset_repo != null:
+		var disp := App.asset_repo.get_display_font()
+		if disp != null:
+			banner_font = disp
+	canvas.draw_string(banner_font, Vector2(rect.position.x, rect.position.y + 30.0), _banner_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 22, inner_col)
 	if not _banner_sub.is_empty():
 		canvas.draw_string(font, Vector2(rect.position.x, rect.position.y + 54.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13, Color(0.26, 0.23, 0.20, 0.90 * alpha))
 

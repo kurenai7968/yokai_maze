@@ -66,8 +66,13 @@ func start_new_run(
 
 	events.emit_signal("combat_intensity_changed", false)
 	var mode_tag: String = Enums.run_mode_name(state.run_mode)
-	var mult_txt: String = "｜勾玉×%.2f" % state.map_data.magatama_multiplier if state.map_data.magatama_multiplier > 1.0 else ""
-	events.emit_signal("log_message", "新局開始：%s（%s%s｜改命 %d）" % [state.map_data.display_name, mode_tag, mult_txt, state.rerolls_remaining])
+	var mult_txt: String = App.l10n.t("log.mult_suffix", {"mult": "%.2f" % state.map_data.magatama_multiplier}) if state.map_data.magatama_multiplier > 1.0 else ""
+	events.emit_signal("log_message", App.l10n.t("log.run_start", {
+		"map": state.map_data.display_name,
+		"mode": mode_tag,
+		"mult": mult_txt,
+		"rerolls": state.rerolls_remaining,
+	}))
 	events.emit_signal("state_changed")
 
 func set_auto_countdown(enabled: bool) -> void:
@@ -114,9 +119,9 @@ func start_wave_early(from_countdown: bool = false) -> bool:
 		if comp > 0:
 			state.spirit += comp
 
-	var tag: String = "【倒數出怪】" if from_countdown else "【提前開戰】"
+	var tag: String = App.l10n.t("log.tag_countdown") if from_countdown else App.l10n.t("log.tag_early")
 	if comp > 0:
-		events.emit_signal("log_message", "%s跳過 %d 次佈陣，化靈獲得 %d 靈力！" % [tag, unused, comp])
+		events.emit_signal("log_message", App.l10n.t("log.skip_build", {"tag": tag, "unused": unused, "comp": comp}))
 
 	if cands.is_empty():
 		combat.start_combat_wave()
@@ -157,7 +162,7 @@ func preview_place_candidate(cell: Vector2i) -> Dictionary:
 	if state.phase != Enums.RunPhase.BUILD:
 		return {
 			"valid": false,
-			"reason": "目前非佈陣階段",
+			"reason": App.l10n.t("place.err_not_build"),
 			"new_path": PackedVector2Array(),
 			"current_length": 0,
 			"new_length": 0,
@@ -172,7 +177,7 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 		return null
 	if not pathfinder.can_place_at(cell):
 		events.emit_sfx("invalid")
-		events.emit_signal("log_message", "無法落子於 %s：該格不可放置或會封死路徑" % str(cell))
+		events.emit_signal("log_message", App.l10n.t("log.cannot_place", {"cell": str(cell)}))
 		return null
 
 	var rolled: Dictionary
@@ -208,12 +213,16 @@ func place_candidate(cell: Vector2i) -> TowerInstance:
 	var ink_col: Color = s_data.ink_color if s_data != null else Color("#3A3A3A")
 	events.emit_sfx("place", 0.04)
 	events.emit_signal("cell_vfx", "place", cell, ink_col, s_data.kanji_seal if s_data != null else "")
-	events.emit_signal("log_message", "召喚候選：%s（%s）於 %s" % [s_name, Enums.tier_name(inst.tier), str(cell)])
+	events.emit_signal("log_message", App.l10n.t("log.place_candidate", {
+		"name": s_name,
+		"tier": Enums.tier_name(inst.tier),
+		"cell": str(cell),
+	}))
 
 	if state.get_candidates().size() >= balance.draft_count_per_round:
 		state.phase = Enums.RunPhase.PICK
 		state.build_countdown = maxf(state.build_countdown, balance.build_grace_seconds)
-		events.emit_signal("log_message", "已放置 4 隻式神，請選擇保留 1 隻、同回合直合或改命重抽")
+		events.emit_signal("log_message", App.l10n.t("log.pick_prompt"))
 	else:
 		state.build_countdown = maxf(state.build_countdown, balance.build_grace_seconds)
 
@@ -247,7 +256,10 @@ func cancel_candidate(instance_id: int) -> bool:
 	state.build_countdown = maxf(state.build_countdown, balance.build_grace_seconds)
 	events.emit_sfx("tap")
 	events.emit_signal("cell_vfx", "remove", cell, Color("#6E655A"), "")
-	events.emit_signal("log_message", "已取消落子：%s（%s），可重新選擇位置" % [s_name, Enums.tier_name(t.tier)])
+	events.emit_signal("log_message", App.l10n.t("log.cancel_candidate", {
+		"name": s_name,
+		"tier": Enums.tier_name(t.tier),
+	}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -283,7 +295,7 @@ func reroll_candidates() -> bool:
 		used_spirit_cost = get_next_reroll_spirit_cost()
 		if state.spirit < used_spirit_cost:
 			events.emit_sfx("invalid")
-			events.emit_signal("log_message", "靈力不足，無法重抽（需 %d 靈力）" % used_spirit_cost)
+			events.emit_signal("log_message", App.l10n.t("log.reroll_no_spirit", {"cost": used_spirit_cost}))
 			return false
 		state.spirit -= used_spirit_cost
 		state.round_spirit_rerolls_used += 1
@@ -307,9 +319,9 @@ func reroll_candidates() -> bool:
 	events.emit_sfx("reroll")
 	state.build_countdown = maxf(state.build_countdown, balance.build_grace_seconds)
 	if used_spirit_cost > 0:
-		events.emit_signal("log_message", "【靈力重抽】消耗 %d 靈力重新召喚 4 隻式神！" % used_spirit_cost)
+		events.emit_signal("log_message", App.l10n.t("log.reroll_spirit", {"cost": used_spirit_cost}))
 	else:
-		events.emit_signal("log_message", "【改命重抽】已重新召喚 4 隻式神（剩餘 %d 次）" % state.rerolls_remaining)
+		events.emit_signal("log_message", App.l10n.t("log.reroll_free", {"left": state.rerolls_remaining}))
 	events.emit_signal("state_changed")
 	return true
 
@@ -345,7 +357,7 @@ func same_round_merge(target_instance_id: int, upgrade_steps: int = 1) -> bool:
 	var new_tier: int = int(matched_opt["to_tier"])
 	events.emit_sfx("merge")
 	events.emit_signal("cell_vfx", "merge", chosen.cell, Enums.tier_color(new_tier), Enums.tier_name(new_tier))
-	events.emit_signal("log_message", "【同回合直合】升階為 %s！" % Enums.tier_name(new_tier))
+	events.emit_signal("log_message", App.l10n.t("log.same_round_merge", {"tier": Enums.tier_name(new_tier)}))
 	_finalize_pick_and_start_combat(chosen, new_tier)
 	return true
 
@@ -390,7 +402,7 @@ func ensure_path_or_break_blockers() -> Array[Vector2i]:
 		pathfinder.set_cell_type(c, Enums.CellType.EMPTY)
 
 	if not broken.is_empty():
-		events.emit_signal("log_message", "【異常防卡死】偵測到路徑封死，已自動破除 %d 格阻擋物！" % broken.size())
+		events.emit_signal("log_message", App.l10n.t("log.emergency_break", {"count": broken.size()}))
 		events.emit_signal("emergency_blocks_broken", broken)
 		events.emit_signal("state_changed")
 	return broken

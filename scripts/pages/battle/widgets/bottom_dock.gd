@@ -61,7 +61,7 @@ func _build_ui() -> void:
 	pick_outer.add_child(_pick_cards_row)
 
 	_btn_undo_pick = Button.new()
-	_btn_undo_pick.text = "取消\n重放"
+	_btn_undo_pick.text = App.l10n.t("dock.undo_pick") if App != null and App.l10n != null else "取消\n重放"
 	_btn_undo_pick.custom_minimum_size = Vector2(72, 72)
 	_btn_undo_pick.pressed.connect(func():
 		MobileUX.haptic_tap()
@@ -74,7 +74,7 @@ func _build_ui() -> void:
 	pick_outer.add_child(_btn_undo_pick)
 
 	_btn_reroll = Button.new()
-	_btn_reroll.text = "改命\n重抽"
+	_btn_reroll.text = App.l10n.t("dock.reroll_default") if App != null and App.l10n != null else "改命\n重抽"
 	_btn_reroll.custom_minimum_size = Vector2(88, 72)
 	SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 12)
 	_btn_reroll.pressed.connect(func():
@@ -107,7 +107,7 @@ func _build_ui() -> void:
 	act_row.add_child(btn_upgrade_summon)
 
 	btn_undo_candidate = Button.new()
-	btn_undo_candidate.text = "取消落子"
+	btn_undo_candidate.text = App.l10n.t("dock.undo_candidate") if App != null and App.l10n != null else "取消落子"
 	btn_undo_candidate.custom_minimum_size = Vector2(104, 46)
 	btn_undo_candidate.visible = false
 	btn_undo_candidate.pressed.connect(func():
@@ -121,7 +121,7 @@ func _build_ui() -> void:
 	act_row.add_child(btn_undo_candidate)
 
 	btn_skip_wave = Button.new()
-	btn_skip_wave.text = "開戰 +◆32"
+	btn_skip_wave.text = App.l10n.t("dock.skip_wave_now") if App != null and App.l10n != null else "直接開戰"
 	btn_skip_wave.custom_minimum_size = Vector2(126, 46)
 	SumiTheme.style_accent_button(btn_skip_wave, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 12)
 	btn_skip_wave.pressed.connect(func():
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	act_row.add_child(btn_skip_wave)
 
 	btn_remove_lantern = Button.new()
-	btn_remove_lantern.text = "拆石燈(15)"
+	btn_remove_lantern.text = App.l10n.t("dock.remove_lantern", {"cost": 15}) if App != null and App.l10n != null else "拆石燈(15)"
 	btn_remove_lantern.custom_minimum_size = Vector2(118, 46)
 	btn_remove_lantern.pressed.connect(func():
 		MobileUX.haptic_tap()
@@ -146,7 +146,7 @@ func _build_ui() -> void:
 	act_row.add_child(btn_remove_lantern)
 
 	btn_endless = Button.new()
-	btn_endless.text = "無盡模式 (W21+)"
+	btn_endless.text = App.l10n.t("dock.endless_btn") if App != null and App.l10n != null else "無盡模式 (W21+)"
 	btn_endless.custom_minimum_size = Vector2(160, 46)
 	btn_endless.visible = false
 	SumiTheme.style_accent_button(btn_endless, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
@@ -170,7 +170,17 @@ func refresh(scope: BattleScope, board_view: BoardView, inspector_visible: bool)
 
 	var up_cost := App.balance.get_summon_upgrade_cost(_scope.state.summon_level)
 	var cur_aura_pct: int = int(roundf((App.balance.get_barrier_damage_multiplier(_scope.state.summon_level) - 1.0) * 100.0))
-	btn_upgrade_summon.text = "升陣 Lv.%d (+%d%%) ◆%d" % [_scope.state.summon_level, cur_aura_pct, up_cost]
+	btn_upgrade_summon.text = App.l10n.t("dock.upgrade_summon", {
+		"lv": _scope.state.summon_level,
+		"pct": cur_aura_pct,
+		"cost": up_cost,
+	})
+	if btn_undo_candidate != null:
+		btn_undo_candidate.text = App.l10n.t("dock.undo_candidate")
+	if _btn_undo_pick != null:
+		_btn_undo_pick.text = App.l10n.t("dock.undo_pick")
+	if btn_endless != null:
+		btn_endless.text = App.l10n.t("dock.endless_btn")
 	btn_upgrade_summon.disabled = _scope.state.spirit < up_cost or _scope.state.phase == Enums.RunPhase.VICTORY or _scope.state.phase == Enums.RunPhase.DEFEAT
 
 	if btn_undo_candidate != null:
@@ -179,15 +189,15 @@ func refresh(scope: BattleScope, board_view: BoardView, inspector_visible: bool)
 	if btn_skip_wave != null:
 		btn_skip_wave.visible = (_scope.state.phase == Enums.RunPhase.BUILD)
 		var comp: int = _scope.build_pick.get_skip_build_compensation()
-		btn_skip_wave.text = "開戰 +◆%d" % comp if comp > 0 else "直接開戰"
+		btn_skip_wave.text = App.l10n.t("dock.skip_wave_gain", {"gain": comp}) if comp > 0 else App.l10n.t("dock.skip_wave_now")
 
 	btn_remove_lantern.visible = not is_combat and _scope.state.phase != Enums.RunPhase.VICTORY and _scope.state.phase != Enums.RunPhase.DEFEAT
 	btn_remove_lantern.disabled = _scope.state.spirit < App.balance.lantern_remove_cost
 	if _board_view != null and _board_view.remove_lantern_mode:
-		btn_remove_lantern.text = "取消拆燈"
+		btn_remove_lantern.text = App.l10n.t("dock.cancel_remove_lantern")
 		SumiTheme.style_accent_button(btn_remove_lantern, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 	else:
-		btn_remove_lantern.text = "拆石燈(15)"
+		btn_remove_lantern.text = App.l10n.t("dock.remove_lantern", {"cost": App.balance.lantern_remove_cost})
 		btn_remove_lantern.remove_theme_stylebox_override("normal")
 		btn_remove_lantern.remove_theme_stylebox_override("hover")
 		btn_remove_lantern.remove_theme_stylebox_override("pressed")
@@ -217,13 +227,13 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 		return
 
 	if _scope.state.rerolls_remaining > 0:
-		_btn_reroll.text = "改命\n(%d次)" % _scope.state.rerolls_remaining
+		_btn_reroll.text = App.l10n.t("dock.reroll_free", {"count": _scope.state.rerolls_remaining})
 		_btn_reroll.disabled = false
 		SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 12)
 	else:
 		var sp_cost: int = _scope.build_pick.get_next_reroll_spirit_cost()
 		var can_sp_reroll: bool = _scope.build_pick.can_reroll_candidates()
-		_btn_reroll.text = "靈力重抽\n◆%d" % sp_cost
+		_btn_reroll.text = App.l10n.t("dock.reroll_spirit", {"cost": sp_cost})
 		_btn_reroll.disabled = not can_sp_reroll
 		if can_sp_reroll:
 			SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08), Color("#FAF6EE"), 12)
@@ -239,7 +249,7 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 		var to_tier: int = int(m["to_tier"])
 		var target_id: int = int(m["matching_ids"][0])
 		var steps: int = int(m["upgrade_steps"])
-		var badge_txt := "4同跳2階" if steps == 2 else "2同升1階"
+		var badge_txt := App.l10n.t("dock.merge_4") if steps == 2 else App.l10n.t("dock.merge_2")
 		var card_btn := _make_shikigami_card_button(
 			sd,
 			to_tier,

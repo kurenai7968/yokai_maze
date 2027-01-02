@@ -44,42 +44,47 @@ enum TargetPriority {
 	AIR_FIRST = 3,   # 優先對空
 }
 
+static func _t(key: String, fallback: String) -> String:
+	if App != null and App.l10n != null:
+		return App.l10n.t(key)
+	return fallback
+
 static func target_mode_name(mode: int) -> String:
 	match mode:
 		TargetMode.GROUND_ONLY:
-			return "僅對地"
+			return _t("enum.target_mode.ground_only", "僅對地")
 		TargetMode.AIR_AND_GROUND:
-			return "對空對地"
+			return _t("enum.target_mode.air_and_ground", "對空對地")
 		TargetMode.AIR_PRIORITY:
-			return "對空特化"
+			return _t("enum.target_mode.air_priority", "對空特化")
 		_:
-			return "未知"
+			return _t("common.unknown", "未知")
 
 static func target_priority_name(priority: int) -> String:
 	match priority:
 		TargetPriority.FIRST:
-			return "最接近終點"
+			return _t("enum.priority.first", "最接近終點")
 		TargetPriority.HIGHEST_HP:
-			return "血量最高"
+			return _t("enum.priority.highest_hp", "血量最高")
 		TargetPriority.LOWEST_HP:
-			return "血量最低"
+			return _t("enum.priority.lowest_hp", "血量最低")
 		TargetPriority.AIR_FIRST:
-			return "優先對空"
+			return _t("enum.priority.air_first", "優先對空")
 		_:
-			return "最接近終點"
+			return _t("enum.priority.first", "最接近終點")
 
 static func tier_name(tier: int) -> String:
 	match tier:
 		Tier.PAPER:
-			return "紙符"
+			return _t("enum.tier.paper", "紙符")
 		Tier.VERMILION:
-			return "朱印"
+			return _t("enum.tier.vermilion", "朱印")
 		Tier.GOLD:
-			return "金印"
+			return _t("enum.tier.gold", "金印")
 		Tier.DIVINE:
-			return "神格"
+			return _t("enum.tier.divine", "神格")
 		_:
-			return "未知"
+			return _t("common.unknown", "未知")
 
 static func tier_color(tier: int) -> Color:
 	match tier:
@@ -97,25 +102,25 @@ static func tier_color(tier: int) -> Color:
 static func run_mode_name(mode: int) -> String:
 	match mode:
 		RunMode.STANDARD:
-			return "一般結界"
+			return _t("enum.mode.standard", "一般結界")
 		RunMode.RANDOM:
-			return "隨機結界"
+			return _t("enum.mode.random", "隨機結界")
 		RunMode.ENDLESS:
-			return "無盡模式"
+			return _t("enum.mode.endless", "無盡模式")
 		_:
-			return "一般結界"
+			return _t("enum.mode.standard", "一般結界")
 
 static func phase_name(phase: int) -> String:
 	match phase:
 		RunPhase.BUILD:
-			return "佈陣召喚"
+			return _t("enum.phase.build", "佈陣召喚")
 		RunPhase.PICK:
-			return "擇留結印"
+			return _t("enum.phase.pick", "擇留結印")
 		RunPhase.COMBAT:
-			return "百鬼夜行"
+			return _t("enum.phase.combat", "百鬼夜行")
 		RunPhase.VICTORY:
-			return "結界圓滿"
+			return _t("enum.phase.victory", "結界圓滿")
 		RunPhase.DEFEAT:
-			return "結界破碎"
+			return _t("enum.phase.defeat", "結界破碎")
 		_:
-			return "未知"
+			return _t("common.unknown", "未知")

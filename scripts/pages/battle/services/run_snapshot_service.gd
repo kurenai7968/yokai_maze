@@ -89,7 +89,8 @@ func load_from_snapshot(
 
 	state.phase = Enums.RunPhase.BUILD
 	build_pick.ensure_path_or_break_blockers()
-	events.emit_signal("log_message", "已讀取續玩存檔：第 %d 波" % state.wave_number)
+	var resume_msg := App.l10n.t("log.snapshot_loaded", {"wave": state.wave_number}) if (App != null and App.l10n != null) else "已讀取續玩存檔：第 %d 波" % state.wave_number
+	events.emit_signal("log_message", resume_msg)
 	events.emit_signal("state_changed")
 	return true
 

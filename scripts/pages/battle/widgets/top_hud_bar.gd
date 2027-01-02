@@ -98,7 +98,7 @@ func _build_ui() -> void:
 	_top_row.add_child(sp)
 
 	btn_pause = Button.new()
-	btn_pause.text = "暫停"
+	btn_pause.text = App.l10n.t("hud.pause") if App != null and App.l10n != null else "暫停"
 	btn_pause.custom_minimum_size = Vector2(68, 44)
 	SumiTheme.style_pill_button(btn_pause)
 	btn_pause.pressed.connect(func():
@@ -108,7 +108,7 @@ func _build_ui() -> void:
 	_top_row.add_child(btn_pause)
 
 	btn_auto_wave = Button.new()
-	btn_auto_wave.text = "倒數:開"
+	btn_auto_wave.text = App.l10n.t("hud.countdown_on") if App != null and App.l10n != null else "倒數:開"
 	btn_auto_wave.custom_minimum_size = Vector2(82, 44)
 	SumiTheme.style_pill_button(btn_auto_wave)
 	btn_auto_wave.pressed.connect(func():
@@ -128,7 +128,7 @@ func _build_ui() -> void:
 	_top_row.add_child(btn_speed)
 
 	btn_reset_zoom = Button.new()
-	btn_reset_zoom.text = "置中"
+	btn_reset_zoom.text = App.l10n.t("hud.reset_zoom") if App != null and App.l10n != null else "置中"
 	btn_reset_zoom.custom_minimum_size = Vector2(68, 44)
 	btn_reset_zoom.visible = false
 	SumiTheme.style_pill_button(btn_reset_zoom)
@@ -139,7 +139,7 @@ func _build_ui() -> void:
 	_top_row.add_child(btn_reset_zoom)
 
 	btn_codex = Button.new()
-	btn_codex.text = "圖鑑"
+	btn_codex.text = App.l10n.t("hud.codex") if App != null and App.l10n != null else "圖鑑"
 	btn_codex.custom_minimum_size = Vector2(68, 44)
 	SumiTheme.style_pill_button(btn_codex)
 	btn_codex.pressed.connect(func():
@@ -149,7 +149,7 @@ func _build_ui() -> void:
 	_top_row.add_child(btn_codex)
 
 	btn_settings = Button.new()
-	btn_settings.text = "選單"
+	btn_settings.text = App.l10n.t("hud.menu") if App != null and App.l10n != null else "選單"
 	btn_settings.custom_minimum_size = Vector2(68, 44)
 	SumiTheme.style_pill_button(btn_settings)
 	btn_settings.pressed.connect(func(): emit_signal("menu_pressed"))
@@ -172,7 +172,10 @@ func refresh(scope: BattleScope, zoom_level: float) -> void:
 	App.initialize_if_needed()
 	var mag := scope.state.meta_profile.magatama if scope.state.meta_profile != null else 0
 	var max_wave: int = App.balance.standard_max_wave if App.balance != null else 20
-	_lbl_wave.text = "W%d 無盡" % scope.state.wave_number if scope.state.endless_mode else "W%d/%d" % [scope.state.wave_number, max_wave]
+	if scope.state.endless_mode:
+		_lbl_wave.text = App.l10n.t("hud.wave_endless", {"wave": scope.state.wave_number})
+	else:
+		_lbl_wave.text = App.l10n.t("hud.wave_standard", {"wave": scope.state.wave_number, "max": max_wave})
 	_lbl_hp.text = "♥ %d" % scope.state.shrine_hp
 	_lbl_spirit.text = "◆ %d" % scope.state.spirit
 	_lbl_magatama.text = "◇ %d" % mag
@@ -189,14 +192,20 @@ func refresh(scope: BattleScope, zoom_level: float) -> void:
 	btn_speed.text = "%dx" % int(scope.state.battle_speed)
 	var is_combat := (scope.state.phase == Enums.RunPhase.COMBAT)
 	btn_pause.visible = is_combat
-	btn_pause.text = "繼續" if scope.state.is_paused else "暫停"
+	btn_pause.text = App.l10n.t("hud.resume") if scope.state.is_paused else App.l10n.t("hud.pause")
+	if btn_codex != null:
+		btn_codex.text = App.l10n.t("hud.codex")
+	if btn_settings != null:
+		btn_settings.text = App.l10n.t("hud.menu")
+	if btn_reset_zoom != null:
+		btn_reset_zoom.text = App.l10n.t("hud.reset_zoom")
 	if scope.state.is_paused and is_combat:
 		SumiTheme.style_pill_button(btn_pause, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION.darkened(0.2), Color("#FAF6EE"))
 	else:
 		SumiTheme.style_pill_button(btn_pause)
 
 	if btn_auto_wave != null:
-		btn_auto_wave.text = "倒數:開" if scope.state.auto_countdown_enabled else "倒數:關"
+		btn_auto_wave.text = App.l10n.t("hud.countdown_on") if scope.state.auto_countdown_enabled else App.l10n.t("hud.countdown_off")
 		if scope.state.auto_countdown_enabled:
 			SumiTheme.style_pill_button(btn_auto_wave, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.darkened(0.2), Color("#FAF6EE"))
 		else:
@@ -214,25 +223,25 @@ func update_phase_chip(scope: BattleScope) -> void:
 	match scope.state.phase:
 		Enums.RunPhase.BUILD:
 			_lbl_phase_chip.text = (
-				"佈陣 %d/4 (%ds)" % [cands.size(), sec]
+				App.l10n.t("hud.phase_build_cd", {"count": cands.size(), "sec": sec})
 				if scope.state.auto_countdown_enabled
-				else "佈陣 %d/4" % cands.size()
+				else App.l10n.t("hud.phase_build", {"count": cands.size()})
 			)
 			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_INDIGO
 		Enums.RunPhase.PICK:
 			_lbl_phase_chip.text = (
-				"五選一 (%ds)" % sec
+				App.l10n.t("hud.phase_pick_cd", {"sec": sec})
 				if scope.state.auto_countdown_enabled
-				else "五選一"
+				else App.l10n.t("hud.phase_pick")
 			)
 			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_GOLD
 		Enums.RunPhase.COMBAT:
-			_lbl_phase_chip.text = "暫停中" if scope.state.is_paused else "夜行中"
+			_lbl_phase_chip.text = App.l10n.t("hud.phase_paused") if scope.state.is_paused else App.l10n.t("hud.phase_combat")
 			chip_col = SumiTheme.COL_VERMILION
 		Enums.RunPhase.VICTORY:
-			_lbl_phase_chip.text = "大捷"
+			_lbl_phase_chip.text = App.l10n.t("hud.phase_victory")
 			chip_col = SumiTheme.COL_GOLD
 		Enums.RunPhase.DEFEAT:
-			_lbl_phase_chip.text = "結界碎"
+			_lbl_phase_chip.text = App.l10n.t("hud.phase_defeat")
 			chip_col = SumiTheme.COL_INK_MUTED
 	_phase_chip.add_theme_stylebox_override("panel", SumiTheme.make_box(chip_col, chip_col.darkened(0.2), 1, 10, 6))

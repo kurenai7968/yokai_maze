@@ -2,8 +2,18 @@ class_name MapData
 extends Resource
 
 @export var id: String = ""
-@export var display_name: String = ""
-@export var description: String = ""
+var _display_name_raw: String = ""
+var _description_raw: String = ""
+@export var display_name: String:
+	get:
+		return get_localized_name()
+	set(value):
+		_display_name_raw = value
+@export var description: String:
+	get:
+		return get_localized_description()
+	set(value):
+		_description_raw = value
 @export var difficulty: int = 1
 @export var grid_size: Vector2i = Vector2i(19, 11)
 @export var spawn_cell: Vector2i = Vector2i(0, 5)
@@ -119,3 +129,30 @@ func difficulty_stars() -> String:
 			return "★★☆"
 		_:
 			return "★★★"
+
+func get_localized_name() -> String:
+	if is_random and map_seed > 0 and App != null and App.l10n != null:
+		return App.l10n.t("map.random_name", {"seed": "%06d" % map_seed})
+	var key := "map.%s.name" % id
+	if App != null and App.l10n != null and not id.is_empty() and App.l10n.has_key(key):
+		return App.l10n.t(key)
+	return _display_name_raw
+
+func get_localized_description() -> String:
+	if is_random and map_seed > 0 and App != null and App.l10n != null:
+		var mult_txt := "%.2f" % magatama_multiplier
+		if not checkpoints.is_empty() or not natural_obstacles.is_empty():
+			return App.l10n.t("map.random_desc", {
+				"cp": checkpoints.size(),
+				"obs": natural_obstacles.size(),
+				"seed": "%06d" % map_seed,
+				"mult": mult_txt,
+			})
+		return App.l10n.t("map.random_fallback_desc", {
+			"seed": "%06d" % map_seed,
+			"mult": mult_txt,
+		})
+	var key := "map.%s.desc" % id
+	if App != null and App.l10n != null and not id.is_empty() and App.l10n.has_key(key):
+		return App.l10n.t(key)
+	return _description_raw

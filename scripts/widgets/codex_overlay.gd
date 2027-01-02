@@ -13,6 +13,19 @@ var _scroll_base: ScrollContainer
 var _base_list: VBoxContainer
 var _recipe_list: VBoxContainer
 var _lbl_magatama: Label
+var _lbl_title: Label
+var _btn_close: Button
+
+func _ready() -> void:
+	super._ready()
+	App.initialize_if_needed()
+	if App.l10n != null and not App.l10n.locale_changed.is_connected(_on_locale_changed):
+		App.l10n.locale_changed.connect(_on_locale_changed)
+
+func _on_locale_changed(_locale_code: String = "") -> void:
+	_refresh_chrome()
+	if visible:
+		refresh()
 
 func open(profile: MetaProfile, scope: BattleScope = null) -> void:
 	App.initialize_if_needed()
@@ -36,23 +49,22 @@ func _build_card_content(root: VBoxContainer) -> void:
 	header.add_theme_constant_override("separation", 10)
 	root.add_child(header)
 
-	var title := Label.new()
-	title.text = "【式神與百鬼結印圖鑑】"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
+	_lbl_title = Label.new()
+	_lbl_title.add_theme_font_size_override("font_size", 22)
+	_lbl_title.add_theme_color_override("font_color", SumiTheme.COL_VERMILION)
+	_lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_child(_lbl_title)
 
 	_lbl_magatama = Label.new()
 	_lbl_magatama.add_theme_font_size_override("font_size", 16)
 	_lbl_magatama.add_theme_color_override("font_color", SumiTheme.COL_GOLD.darkened(0.15))
 	header.add_child(_lbl_magatama)
 
-	var btn_close := Button.new()
-	btn_close.text = "關閉 ×"
-	btn_close.custom_minimum_size = Vector2(96, 44)
-	btn_close.pressed.connect(close_overlay)
-	header.add_child(btn_close)
+	_btn_close = Button.new()
+	_btn_close.custom_minimum_size = Vector2(96, 44)
+	_btn_close.pressed.connect(close_overlay)
+	header.add_child(_btn_close)
 
 	_tabs = TabContainer.new()
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -61,7 +73,7 @@ func _build_card_content(root: VBoxContainer) -> void:
 	root.add_child(_tabs)
 
 	_scroll_recipes = ScrollContainer.new()
-	_scroll_recipes.name = "大妖怪結印 (8)"
+	_scroll_recipes.name = "recipes"
 	_configure_scroll(_scroll_recipes)
 	_tabs.add_child(_scroll_recipes)
 
@@ -71,9 +83,10 @@ func _build_card_content(root: VBoxContainer) -> void:
 	_scroll_recipes.add_child(_recipe_list)
 
 	_scroll_base = ScrollContainer.new()
-	_scroll_base.name = "基礎式神 (6)"
+	_scroll_base.name = "base"
 	_configure_scroll(_scroll_base)
 	_tabs.add_child(_scroll_base)
+	_refresh_chrome()
 
 	_base_list = VBoxContainer.new()
 	_base_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -86,9 +99,24 @@ func refresh() -> void:
 		_profile = App.save_repo.current_profile
 	if _profile == null:
 		return
-	_lbl_magatama.text = "持有勾玉：%d  " % _profile.magatama
+	_refresh_chrome()
+	_lbl_magatama.text = App.l10n.t("codex.magatama", {"amount": _profile.magatama})
 	_rebuild_recipes_tab()
 	_rebuild_base_tab()
+
+func _refresh_chrome() -> void:
+	App.initialize_if_needed()
+	if _lbl_title != null:
+		_lbl_title.text = App.l10n.t("codex.title")
+	if _btn_close != null:
+		_btn_close.text = App.l10n.t("common.close")
+	if _tabs != null and _tabs.get_tab_count() >= 2:
+		_tabs.set_tab_title(0, App.l10n.t("codex.tab_recipes"))
+		_tabs.set_tab_title(1, App.l10n.t("codex.tab_base"))
+	if _scroll_recipes != null:
+		_scroll_recipes.name = App.l10n.t("codex.tab_recipes")
+	if _scroll_base != null:
+		_scroll_base.name = App.l10n.t("codex.tab_base")
 
 func _rebuild_recipes_tab() -> void:
 	_clear_vbox(_recipe_list)
@@ -125,7 +153,7 @@ func _rebuild_recipes_tab() -> void:
 		hbox.add_child(info)
 
 		var name_lbl := Label.new()
-		var status_tag := "【已解鎖】" if unlocked else "【未解鎖・需 %d 勾玉】" % recipe.unlock_cost_magatama
+		var status_tag := App.l10n.t("codex.unlocked") if unlocked else App.l10n.t("codex.locked", {"cost": recipe.unlock_cost_magatama})
 		name_lbl.text = "%s  %s" % [recipe.display_name, status_tag]
 		name_lbl.add_theme_font_size_override("font_size", 16)
 		name_lbl.add_theme_color_override("font_color", res_data.ink_color.darkened(0.1) if (unlocked and res_data != null) else SumiTheme.COL_INK_MUTED)
@@ -134,14 +162,14 @@ func _rebuild_recipes_tab() -> void:
 		if res_data != null:
 			var stat_lbl := Label.new()
 			var meta_lv := App.data_repo.get_effective_meta_level(res_data.id, _profile)
-			stat_lbl.text = "%s ｜ 攻:%.0f  速:%.2f/s  DPS:%.0f  射程:%.1f  (%s)" % [
-				res_data.description,
-				res_data.get_damage_for_tier(Enums.Tier.DIVINE, meta_lv),
-				res_data.attack_speed,
-				res_data.get_dps_for_tier(Enums.Tier.DIVINE, meta_lv),
-				res_data.attack_range,
-				Enums.target_mode_name(res_data.target_mode),
-			]
+			stat_lbl.text = App.l10n.t("codex.special_stats", {
+				"desc": res_data.description,
+				"dmg": "%.0f" % res_data.get_damage_for_tier(Enums.Tier.DIVINE, meta_lv),
+				"spd": "%.2f" % res_data.attack_speed,
+				"dps": "%.0f" % res_data.get_dps_for_tier(Enums.Tier.DIVINE, meta_lv),
+				"rng": "%.1f" % res_data.attack_range,
+				"mode": Enums.target_mode_name(res_data.target_mode),
+			})
 			stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			info.add_child(stat_lbl)
 
@@ -170,7 +198,7 @@ func _rebuild_recipes_tab() -> void:
 			ing_parts.append("%s%s(%s+)" % [mark, sname, Enums.tier_name(tier)])
 
 		var ing_lbl := Label.new()
-		ing_lbl.text = "結印配方（最低品階以上即可，高階附注靈）：" + " + ".join(ing_parts)
+		ing_lbl.text = App.l10n.t("codex.recipe_prefix") + " + ".join(ing_parts)
 		ing_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_DARK)
 		info.add_child(ing_lbl)
 
@@ -182,7 +210,7 @@ func _rebuild_recipes_tab() -> void:
 
 		if not unlocked:
 			var btn_unlock := Button.new()
-			btn_unlock.text = "解鎖(%d玉)" % recipe.unlock_cost_magatama
+			btn_unlock.text = App.l10n.t("codex.unlock_btn", {"cost": recipe.unlock_cost_magatama})
 			btn_unlock.disabled = _profile.magatama < recipe.unlock_cost_magatama
 			if not btn_unlock.disabled:
 				SumiTheme.style_accent_button(btn_unlock, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
@@ -196,10 +224,13 @@ func _rebuild_recipes_tab() -> void:
 		elif _scope != null:
 			var btn_hl := Button.new()
 			if matched_ids.is_empty():
-				btn_hl.text = "場上無材料"
+				btn_hl.text = App.l10n.t("codex.no_materials")
 				btn_hl.disabled = true
 			else:
-				btn_hl.text = "高亮材料(%d/%d)" % [matched_ids.size(), recipe.ingredients.size()]
+				btn_hl.text = App.l10n.t("codex.highlight_materials", {
+					"have": matched_ids.size(),
+					"need": recipe.ingredients.size(),
+				})
 				if matched_ids.size() >= recipe.ingredients.size():
 					SumiTheme.style_accent_button(btn_hl, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
 				btn_hl.pressed.connect(func():
@@ -239,29 +270,37 @@ func _rebuild_base_tab() -> void:
 		hbox.add_child(info)
 
 		var hdr := Label.new()
-		var tal_tag := "【已裝備祈願御守】" if equipped else ""
-		hdr.text = "%s（%s） ｜ 強化 Lv.%d ｜ 抽中占比 %.1f%% %s" % [
-			sd.display_name,
-			Enums.target_mode_name(sd.target_mode),
-			meta_lv,
-			wt_pct,
-			tal_tag,
-		]
+		var tal_tag := App.l10n.t("codex.talisman_equipped") if equipped else ""
+		hdr.text = App.l10n.t("codex.base_header", {
+			"name": sd.display_name,
+			"mode": Enums.target_mode_name(sd.target_mode),
+			"lv": meta_lv,
+			"pct": "%.1f" % wt_pct,
+			"tag": tal_tag,
+		})
 		hdr.add_theme_font_size_override("font_size", 15)
 		hdr.add_theme_color_override("font_color", sd.ink_color.darkened(0.1))
 		info.add_child(hdr)
 
 		var desc := Label.new()
-		desc.text = "%s ｜ 攻速 %.2f/s ｜ 射程 %.1f" % [sd.description, sd.attack_speed, sd.attack_range]
+		desc.text = App.l10n.t("codex.base_desc", {
+			"desc": sd.description,
+			"spd": "%.2f" % sd.attack_speed,
+			"rng": "%.1f" % sd.attack_range,
+		})
 		info.add_child(desc)
 
 		var tiers_lbl := Label.new()
-		tiers_lbl.text = "各階攻擊力：紙符 %.0f → 朱印 %.0f → 金印 %.0f → 神格 %.0f" % [
-			sd.get_damage_for_tier(Enums.Tier.PAPER, meta_lv),
-			sd.get_damage_for_tier(Enums.Tier.VERMILION, meta_lv),
-			sd.get_damage_for_tier(Enums.Tier.GOLD, meta_lv),
-			sd.get_damage_for_tier(Enums.Tier.DIVINE, meta_lv),
-		]
+		tiers_lbl.text = App.l10n.t("codex.base_tiers", {
+			"t1": Enums.tier_name(Enums.Tier.PAPER),
+			"d1": "%.0f" % sd.get_damage_for_tier(Enums.Tier.PAPER, meta_lv),
+			"t2": Enums.tier_name(Enums.Tier.VERMILION),
+			"d2": "%.0f" % sd.get_damage_for_tier(Enums.Tier.VERMILION, meta_lv),
+			"t3": Enums.tier_name(Enums.Tier.GOLD),
+			"d3": "%.0f" % sd.get_damage_for_tier(Enums.Tier.GOLD, meta_lv),
+			"t4": Enums.tier_name(Enums.Tier.DIVINE),
+			"d4": "%.0f" % sd.get_damage_for_tier(Enums.Tier.DIVINE, meta_lv),
+		})
 		tiers_lbl.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 		info.add_child(tiers_lbl)
 

@@ -70,7 +70,8 @@ func generate_endless_wave(wave_number: int) -> WaveData:
 		hp *= 11.0
 	elif is_flying:
 		hp *= 0.85
-	var e_name: String = "無盡墨王（王）" if is_boss else ("無盡玄鶴（空軍）" if is_flying else "無盡墨靈")
+	var e_key: String = "enemy.endless_boss" if is_boss else ("enemy.endless_flying" if is_flying else "enemy.endless_wisp")
+	var e_name: String = App.l10n.t(e_key) if (App != null and App.l10n != null) else ("無盡墨王（王）" if is_boss else ("無盡玄鶴（空軍）" if is_flying else "無盡墨靈"))
 	return WaveData.create(
 		wave_number,
 		"endless_%d" % wave_number,
