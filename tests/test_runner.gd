@@ -10,6 +10,7 @@ func _ready() -> void:
 		TestEconomyAndSynthesisSuite.new(self),
 		TestCombatAndSnapshotSuite.new(self),
 		TestUiAndModalsSuite.new(self),
+		TestL10nAndFontsSuite.new(self),
 	]
 
 	var total_passed: int = 0
