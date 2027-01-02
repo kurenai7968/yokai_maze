@@ -56,7 +56,7 @@ func _fit_menu_cards() -> void:
 		_mode_page.custom_minimum_size = Vector2(card_w, 0)
 
 func _is_endless_unlocked() -> bool:
-	var prof := SaveManager.current_profile
+	var prof := App.save_repo.current_profile
 	return prof != null and prof.has_cleared_any()
 
 func _build_ui() -> void:
@@ -65,13 +65,13 @@ func _build_ui() -> void:
 	# Full-bleed Sumi-e Torii landscape backdrop
 	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var menu_art := ArtRegistry.get_menu_bg() if ArtRegistry != null else null
+	var menu_art := App.asset_repo.get_menu_bg() if App != null and App.asset_repo != null else null
 	if menu_art != null:
 		bg.texture = menu_art
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	else:
-		bg.texture = ArtRegistry.get_washi_texture() if ArtRegistry != null else null
+		bg.texture = App.asset_repo.get_washi_texture() if App != null and App.asset_repo != null else null
 		bg.stretch_mode = TextureRect.STRETCH_TILE
 	add_child(bg)
 
@@ -127,14 +127,14 @@ func _build_ui() -> void:
 
 	_meta_overlay = MetaShrineOverlay.new()
 	_meta_overlay.meta_profile_changed.connect(func():
-		SaveManager.save_profile()
+		App.save_repo.save_profile()
 		_refresh_ui()
 	)
 	add_child(_meta_overlay)
 
 	_codex_overlay = CodexOverlay.new()
 	_codex_overlay.meta_profile_changed.connect(func():
-		SaveManager.save_profile()
+		App.save_repo.save_profile()
 		_refresh_ui()
 	)
 	add_child(_codex_overlay)
@@ -153,7 +153,7 @@ func _build_lobby_card() -> PanelContainer:
 	brand_row.add_theme_constant_override("separation", 14)
 	menu_vbox.add_child(brand_row)
 
-	var crest_tex := ArtRegistry.get_title_crest() if ArtRegistry != null else null
+	var crest_tex := App.asset_repo.get_title_crest() if App != null and App.asset_repo != null else null
 	if crest_tex != null:
 		var crest := TextureRect.new()
 		crest.texture = crest_tex
@@ -206,9 +206,8 @@ func _build_lobby_card() -> PanelContainer:
 	SumiTheme.style_accent_button(btn_shrine, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 14)
 	btn_shrine.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if SoundManager != null:
-			SoundManager.play("tap")
-		_meta_overlay.open(SaveManager.current_profile)
+		App.audio.play("tap")
+		_meta_overlay.open(App.save_repo.current_profile)
 	)
 	sub_row.add_child(btn_shrine)
 
@@ -219,9 +218,8 @@ func _build_lobby_card() -> PanelContainer:
 	btn_codex.add_theme_font_size_override("font_size", 15)
 	btn_codex.pressed.connect(func():
 		MobileUX.haptic_tap()
-		if SoundManager != null:
-			SoundManager.play("tap")
-		_codex_overlay.open(SaveManager.current_profile, null)
+		App.audio.play("tap")
+		_codex_overlay.open(App.save_repo.current_profile, null)
 	)
 	sub_row.add_child(btn_codex)
 
@@ -316,30 +314,26 @@ func _show_mode_page() -> void:
 
 func _on_start_pressed() -> void:
 	MobileUX.haptic_tap()
-	if SoundManager != null:
-		SoundManager.play("tap")
+	App.audio.play("tap")
 	_show_mode_page()
 
 func _on_back_to_lobby_pressed() -> void:
 	MobileUX.haptic_tap()
-	if SoundManager != null:
-		SoundManager.play("tap")
+	App.audio.play("tap")
 	_show_lobby_page()
 
 func _select_mode(mode_id: int) -> void:
 	if mode_id == Enums.RunMode.ENDLESS and not _is_endless_unlocked():
 		MobileUX.haptic_error()
-		if SoundManager != null:
-			SoundManager.play("invalid")
+		App.audio.play("invalid")
 		return
 	selected_run_mode = mode_id
 	MobileUX.haptic_tap()
-	if SoundManager != null:
-		SoundManager.play("tap")
+	App.audio.play("tap")
 	_refresh_mode_selector()
 
 func _refresh_mode_selector() -> void:
-	var prof := SaveManager.current_profile
+	var prof := App.save_repo.current_profile
 	var endless_ok := _is_endless_unlocked()
 	if selected_run_mode == Enums.RunMode.ENDLESS and not endless_ok:
 		selected_run_mode = Enums.RunMode.STANDARD
@@ -398,7 +392,7 @@ func _refresh_mode_selector() -> void:
 				]
 
 func _refresh_ui() -> void:
-	var prof := SaveManager.current_profile
+	var prof := App.save_repo.current_profile
 	if prof != null:
 		_lbl_magatama.text = "◇ 勾玉 %d  ｜  改命 %d  ｜  御守 %d/%d" % [
 			prof.magatama,
@@ -408,20 +402,20 @@ func _refresh_ui() -> void:
 		]
 		var tal_names: PackedStringArray = []
 		for sid in prof.equipped_talismans:
-			var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
+			var sd: ShikigamiData = App.data_repo.shikigami_by_id.get(sid)
 			tal_names.append(sd.display_name if sd != null else sid)
 		var tal_txt := "、".join(tal_names) if not tal_names.is_empty() else "未裝備（可於神龕配置）"
 		_lbl_talisman_hint.text = "出戰御守：%s" % tal_txt
 
 	_refresh_mode_selector()
 
-	if SoundManager != null:
-		_btn_bgm.text = "音樂：關" if SoundManager.bgm_muted else "音樂：開"
-		_btn_sfx.text = "音效：關" if SoundManager.muted else "音效：開"
-		SoundManager.set_combat_intensity(false)
-		SoundManager.ensure_bgm_playing()
+	if App != null and App.audio != null:
+		_btn_bgm.text = "音樂：關" if App.audio.bgm_muted else "音樂：開"
+		_btn_sfx.text = "音效：關" if App.audio.muted else "音效：開"
+		App.audio.set_combat_intensity(false)
+		App.audio.ensure_bgm_playing()
 
-	var snap_info := SaveManager.get_snapshot_summary()
+	var snap_info := App.save_repo.get_snapshot_summary()
 	if bool(snap_info.get("exists", false)):
 		var w_txt := "W%d%s" % [
 			int(snap_info["wave_number"]),

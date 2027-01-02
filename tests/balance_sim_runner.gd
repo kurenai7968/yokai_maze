@@ -1,7 +1,7 @@
 extends Node
 
 func _ready() -> void:
-	GameDatabase.initialize_if_needed()
+	App.initialize_if_needed()
 	print("=== Yokai Maze TD Wave Balance Simulation ===")
 
 	var profiles := [
@@ -37,11 +37,11 @@ func _ready() -> void:
 	get_tree().quit(0)
 
 func _make_profile(tower_lv: int, unlock_all: bool, talismans: Array[String]) -> MetaProfile:
-	var p := MetaProfile.create_default(GameDatabase.get_default_unlocked_recipe_ids())
-	for sid in GameDatabase.base_shikigami_ids:
+	var p := MetaProfile.create_default(App.data_repo.get_default_unlocked_recipe_ids())
+	for sid in App.data_repo.base_shikigami_ids:
 		p.tower_upgrade_levels[sid] = tower_lv
 	if unlock_all:
-		for r in GameDatabase.recipes_ordered:
+		for r in App.data_repo.recipes_ordered:
 			if not p.unlocked_recipes.has(r.id):
 				p.unlocked_recipes.append(r.id)
 		p.talisman_slot_count = 2

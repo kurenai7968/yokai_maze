@@ -149,7 +149,7 @@ func _rebuild_mvp_list(scope: BattleScope) -> void:
 
 	for idx in range(mvps.size()):
 		var t: TowerInstance = mvps[idx]
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+		var sd: ShikigamiData = App.data_repo.shikigami_by_id.get(t.shikigami_id)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		_mvp_list.add_child(row)
@@ -160,7 +160,7 @@ func _rebuild_mvp_list(scope: BattleScope) -> void:
 		p_box.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FAF6EE"), Enums.tier_color(t.tier), 2, 22, 2))
 		row.add_child(p_box)
 
-		var portrait := ArtRegistry.get_shikigami_portrait(t.shikigami_id) if ArtRegistry != null else null
+		var portrait := App.asset_repo.get_shikigami_portrait(t.shikigami_id) if App != null and App.asset_repo != null else null
 		if portrait != null:
 			var tr := TextureRect.new()
 			tr.texture = portrait

@@ -81,9 +81,9 @@ func _build_card_content(root: VBoxContainer) -> void:
 	_scroll_base.add_child(_base_list)
 
 func refresh() -> void:
-	GameDatabase.initialize_if_needed()
+	App.initialize_if_needed()
 	if _profile == null:
-		_profile = SaveManager.current_profile
+		_profile = App.save_repo.current_profile
 	if _profile == null:
 		return
 	_lbl_magatama.text = "持有勾玉：%d  " % _profile.magatama
@@ -93,8 +93,8 @@ func refresh() -> void:
 func _rebuild_recipes_tab() -> void:
 	_clear_vbox(_recipe_list)
 
-	for recipe in GameDatabase.recipes_ordered:
-		var res_data: ShikigamiData = GameDatabase.shikigami_by_id.get(recipe.result_tower_id)
+	for recipe in App.data_repo.recipes_ordered:
+		var res_data: ShikigamiData = App.data_repo.shikigami_by_id.get(recipe.result_tower_id)
 		var unlocked: bool = _profile.is_recipe_unlocked(recipe.id)
 
 		var row_panel := PanelContainer.new()
@@ -133,7 +133,7 @@ func _rebuild_recipes_tab() -> void:
 
 		if res_data != null:
 			var stat_lbl := Label.new()
-			var meta_lv := GameDatabase.get_effective_meta_level(res_data.id, _profile)
+			var meta_lv := App.data_repo.get_effective_meta_level(res_data.id, _profile)
 			stat_lbl.text = "%s ｜ 攻:%.0f  速:%.2f/s  DPS:%.0f  射程:%.1f  (%s)" % [
 				res_data.description,
 				res_data.get_damage_for_tier(Enums.Tier.DIVINE, meta_lv),
@@ -154,7 +154,7 @@ func _rebuild_recipes_tab() -> void:
 		for ing in recipe.ingredients:
 			var sid: String = ing["shikigami_id"]
 			var tier: int = int(ing["tier"])
-			var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(sid)
+			var sd: ShikigamiData = App.data_repo.shikigami_by_id.get(sid)
 			var sname := sd.display_name if sd != null else sid
 			var has_it := false
 			if _scope != null:
@@ -188,8 +188,7 @@ func _rebuild_recipes_tab() -> void:
 				SumiTheme.style_accent_button(btn_unlock, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.1))
 			btn_unlock.pressed.connect(func():
 				if _profile.unlock_recipe(recipe):
-					if SoundManager != null:
-						SoundManager.play("upgrade")
+					App.audio.play("upgrade")
 					emit_signal("meta_profile_changed")
 					refresh()
 			)
@@ -213,13 +212,13 @@ func _rebuild_base_tab() -> void:
 	_clear_vbox(_base_list)
 
 	var tmp_draw := DrawService.new()
-	var weights := tmp_draw.get_effective_weights(GameDatabase.base_shikigami_ids, _profile)
+	var weights := tmp_draw.get_effective_weights(App.data_repo.base_shikigami_ids, _profile)
 	var total_w: float = 0.0
 	for sid in weights.keys():
 		total_w += float(weights[sid])
 
-	for sid in GameDatabase.base_shikigami_ids:
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id[sid]
+	for sid in App.data_repo.base_shikigami_ids:
+		var sd: ShikigamiData = App.data_repo.shikigami_by_id[sid]
 		var meta_lv := _profile.get_tower_upgrade_level(sid)
 		var wt_pct: float = (float(weights.get(sid, 100.0)) / maxf(1.0, total_w)) * 100.0
 		var equipped := _profile.equipped_talismans.has(sid)
@@ -272,7 +271,7 @@ func _make_seal_badge(sd: ShikigamiData, tier: int, unlocked: bool) -> Control:
 	var border_col := Enums.tier_color(tier) if unlocked else Color("#9C9386")
 	box.add_theme_stylebox_override("panel", SumiTheme.make_box(Color("#FAF6EE"), border_col, 2, 27, 2))
 
-	var portrait := ArtRegistry.get_shikigami_portrait(sd.id) if (sd != null and ArtRegistry != null) else null
+	var portrait := App.asset_repo.get_shikigami_portrait(sd.id) if (sd != null and App != null and App.asset_repo != null) else null
 	if portrait != null and unlocked:
 		var tr := TextureRect.new()
 		tr.texture = portrait

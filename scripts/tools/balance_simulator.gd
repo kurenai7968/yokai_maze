@@ -8,7 +8,7 @@ extends RefCounted
 static func simulate_run(map_id: String, profile: MetaProfile, run_seed: int, max_waves: int = 20) -> Dictionary:
 	App.initialize_if_needed()
 	var scope := App.create_battle_scope()
-	var m := GameDatabase.get_map(map_id)
+	var m := App.data_repo.get_map(map_id)
 	scope.build_pick.start_new_run(m, profile, run_seed)
 	scope.state.battle_speed = 1.0
 
@@ -20,7 +20,7 @@ static func simulate_run(map_id: String, profile: MetaProfile, run_seed: int, ma
 		var hp_before: int = scope.state.shrine_hp
 
 		# Upgrade global barrier array or infuse top DPS tower as Spirit accumulates
-		var up_cost := GameDatabase.get_summon_upgrade_cost(scope.state.summon_level)
+		var up_cost := App.balance.get_summon_upgrade_cost(scope.state.summon_level)
 		if up_cost >= 0 and scope.state.spirit >= up_cost and scope.state.summon_level < 10:
 			scope.economy.upgrade_summon_array()
 		var mvps := scope.state.get_mvp_towers(1)
@@ -56,7 +56,7 @@ static func simulate_run(map_id: String, profile: MetaProfile, run_seed: int, ma
 				_craft_all_possible(scope)
 
 		var hp_lost: int = hp_before - scope.state.shrine_hp
-		var wave_info := GameDatabase.get_wave(w_num)
+		var wave_info := App.data_repo.get_wave(w_num)
 		wave_logs.append({
 			"wave": w_num,
 			"is_flying": wave_info.is_flying,
@@ -152,7 +152,7 @@ static func _execute_best_pick(scope: BattleScope) -> void:
 	var best_val: float = -INF
 	var center := Vector2(scope.state.map_data.grid_size) * 0.5
 	for cand in cands:
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id[cand.shikigami_id]
+		var sd: ShikigamiData = App.data_repo.shikigami_by_id[cand.shikigami_id]
 		var meta_lv := scope.state.meta_profile.get_tower_upgrade_level(cand.shikigami_id) if scope.state.meta_profile != null else 0
 		var val: float = sd.get_dps_for_tier(cand.tier, meta_lv)
 		if sd.special_effect_id == "slow" or sd.special_effect_id == "shred":
@@ -182,7 +182,7 @@ static func _craft_all_possible(scope: BattleScope) -> void:
 static func _count_special_towers(scope: BattleScope) -> int:
 	var n: int = 0
 	for t in scope.state.get_permanent_towers():
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id.get(t.shikigami_id)
+		var sd: ShikigamiData = App.data_repo.shikigami_by_id.get(t.shikigami_id)
 		if sd != null and sd.is_special:
 			n += 1
 	return n

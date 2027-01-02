@@ -46,9 +46,9 @@ func _build_card_content(root: VBoxContainer) -> void:
 
 func refresh() -> void:
 	_clear_vbox(_content)
-	GameDatabase.initialize_if_needed()
+	App.initialize_if_needed()
 	if _profile == null:
-		_profile = SaveManager.current_profile
+		_profile = App.save_repo.current_profile
 	if _profile == null:
 		return
 	var prof := _profile
@@ -115,8 +115,8 @@ func refresh() -> void:
 	s_hdr.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	_content.add_child(s_hdr)
 
-	for sid in GameDatabase.base_shikigami_ids:
-		var sd: ShikigamiData = GameDatabase.shikigami_by_id[sid]
+	for sid in App.data_repo.base_shikigami_ids:
+		var sd: ShikigamiData = App.data_repo.shikigami_by_id[sid]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		_content.add_child(row)
@@ -177,14 +177,14 @@ func refresh() -> void:
 	r_hdr.add_theme_color_override("font_color", SumiTheme.COL_INK_MUTED)
 	_content.add_child(r_hdr)
 
-	for r in GameDatabase.recipes_ordered:
+	for r in App.data_repo.recipes_ordered:
 		if r.unlocked_by_default:
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		_content.add_child(row)
 		var lbl := Label.new()
-		lbl.text = "%s：%s" % [r.display_name, r.format_ingredients_text(GameDatabase.shikigami_by_id)]
+		lbl.text = "%s：%s" % [r.display_name, r.format_ingredients_text(App.data_repo.shikigami_by_id)]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lbl)
 
@@ -204,7 +204,6 @@ func refresh() -> void:
 		row.add_child(b_ul)
 
 func _notify_upgrade() -> void:
-	if SoundManager != null:
-		SoundManager.play("upgrade")
+	App.audio.play("upgrade")
 	emit_signal("meta_profile_changed")
 	refresh()

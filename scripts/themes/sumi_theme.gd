@@ -18,7 +18,7 @@ const COL_GLASS_WASHI: Color = Color(0.98, 0.96, 0.91, 0.93)
 static func create_theme() -> Theme:
 	var t := Theme.new()
 
-	var custom_font := ArtRegistry.get_custom_font() if ArtRegistry != null else null
+	var custom_font := App.asset_repo.get_custom_font() if App != null and App.asset_repo != null else null
 	if custom_font != null:
 		t.default_font = custom_font
 	# Mobile-first legible base font size
@@ -73,7 +73,7 @@ static func create_theme() -> Theme:
 	return t
 
 static func make_scroll_panel_style(content_pad: float = 24.0, alpha: float = 0.96) -> StyleBox:
-	var frame_tex := ArtRegistry.get_panel_frame() if ArtRegistry != null else null
+	var frame_tex := App.asset_repo.get_panel_frame() if App != null and App.asset_repo != null else null
 	if frame_tex != null:
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = frame_tex
