@@ -1,0 +1,94 @@
+[
+	{
+		"id": "recipe_kyubi",
+		"result_tower_id": "kyubi",
+		"display_name": "九尾白狐",
+		"ingredients": [
+			{"shikigami_id": "kitsune", "tier": "VERMILION"},
+			{"shikigami_id": "yukionna", "tier": "PAPER"}
+		],
+		"unlocked_by_default": true,
+		"unlock_cost_magatama": 0
+	},
+	{
+		"id": "recipe_daitengu",
+		"result_tower_id": "daitengu",
+		"display_name": "大天狗",
+		"ingredients": [
+			{"shikigami_id": "karasu", "tier": "VERMILION"},
+			{"shikigami_id": "raiju", "tier": "PAPER"}
+		],
+		"unlocked_by_default": true,
+		"unlock_cost_magatama": 0
+	},
+	{
+		"id": "recipe_nekomata",
+		"result_tower_id": "nekomata",
+		"display_name": "雙尾貓又",
+		"ingredients": [
+			{"shikigami_id": "kitsune", "tier": "PAPER"},
+			{"shikigami_id": "kappa", "tier": "VERMILION"}
+		],
+		"unlocked_by_default": true,
+		"unlock_cost_magatama": 0
+	},
+	{
+		"id": "recipe_yuki_hime",
+		"result_tower_id": "yuki_hime",
+		"display_name": "冰華姬",
+		"ingredients": [
+			{"shikigami_id": "yukionna", "tier": "VERMILION"},
+			{"shikigami_id": "kodama", "tier": "PAPER"}
+		],
+		"unlocked_by_default": true,
+		"unlock_cost_magatama": 0
+	},
+	{
+		"id": "recipe_raijin",
+		"result_tower_id": "raijin",
+		"display_name": "雷神",
+		"ingredients": [
+			{"shikigami_id": "raiju", "tier": "GOLD"},
+			{"shikigami_id": "karasu", "tier": "VERMILION"},
+			{"shikigami_id": "kappa", "tier": "VERMILION"}
+		],
+		"unlocked_by_default": false,
+		"unlock_cost_magatama": 120
+	},
+	{
+		"id": "recipe_kirin",
+		"result_tower_id": "kirin",
+		"display_name": "祥瑞麒麟",
+		"ingredients": [
+			{"shikigami_id": "kodama", "tier": "GOLD"},
+			{"shikigami_id": "kitsune", "tier": "VERMILION"},
+			{"shikigami_id": "yukionna", "tier": "VERMILION"}
+		],
+		"unlocked_by_default": false,
+		"unlock_cost_magatama": 140
+	},
+	{
+		"id": "recipe_ryujin",
+		"result_tower_id": "ryujin",
+		"display_name": "水墨龍神",
+		"ingredients": [
+			{"shikigami_id": "kappa", "tier": "GOLD"},
+			{"shikigami_id": "yukionna", "tier": "GOLD"},
+			{"shikigami_id": "raiju", "tier": "VERMILION"}
+		],
+		"unlocked_by_default": false,
+		"unlock_cost_magatama": 160
+	},
+	{
+		"id": "recipe_amaterasu",
+		"result_tower_id": "amaterasu_avatar",
+		"display_name": "天照日輪",
+		"ingredients": [
+			{"shikigami_id": "kitsune", "tier": "GOLD"},
+			{"shikigami_id": "karasu", "tier": "GOLD"},
+			{"shikigami_id": "kodama", "tier": "GOLD"}
+		],
+		"unlocked_by_default": false,
+		"unlock_cost_magatama": 200
+	}
+]

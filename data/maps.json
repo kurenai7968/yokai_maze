@@ -1,0 +1,46 @@
+[
+	{
+		"id": "shrine_courtyard",
+		"display_name": "古社幽庭",
+		"grid_size": [19, 11],
+		"spawn": [0, 5],
+		"goal": [18, 5],
+		"checkpoints": [[5, 2], [9, 8], [13, 2]],
+		"natural_obstacles": [[3, 5], [7, 5], [11, 5], [15, 5]],
+		"description": "三座鳥居與四處古庭巨石，結構均衡，適合初入結界與各類流派。",
+		"difficulty": 1
+	},
+	{
+		"id": "bamboo_scroll",
+		"display_name": "翠竹長卷",
+		"grid_size": [19, 11],
+		"spawn": [0, 2],
+		"goal": [18, 8],
+		"checkpoints": [[6, 8], [12, 2], [12, 8]],
+		"natural_obstacles": [],
+		"description": "無天然障礙的開闊竹林長卷，能盡情構築超長蛇形迷宮。",
+		"difficulty": 1
+	},
+	{
+		"id": "misty_bridge",
+		"display_name": "霧鎖朱橋",
+		"grid_size": [19, 11],
+		"spawn": [0, 5],
+		"goal": [18, 5],
+		"checkpoints": [[4, 1], [9, 9], [14, 1], [14, 9]],
+		"natural_obstacles": [[5, 5], [6, 5], [7, 5], [11, 5], [12, 5], [13, 5]],
+		"description": "中央霧沼隔絕南北，四座鳥居迫使穢鬼穿越朱橋反覆折返。",
+		"difficulty": 2
+	},
+	{
+		"id": "torii_labyrinth",
+		"display_name": "千本鳥居",
+		"grid_size": [19, 11],
+		"spawn": [0, 1],
+		"goal": [18, 9],
+		"checkpoints": [[6, 9], [9, 1], [12, 9], [16, 2]],
+		"natural_obstacles": [[3, 3], [3, 7], [7, 5], [11, 5], [15, 6], [9, 7]],
+		"description": "四座交錯鳥居與六座古碑錯落分佈，考驗緊湊佈局與臨場結印節奏。",
+		"difficulty": 3
+	}
+]

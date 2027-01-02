@@ -1,0 +1,22 @@
+[
+	{"wave_number": 1, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 8, "spawn_interval": 0.862, "hp": 42.0, "speed": 2.102, "armor": 0.0, "is_flying": false, "is_boss": false, "spirit_reward": 3, "clear_bonus": 20},
+	{"wave_number": 2, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 9, "spawn_interval": 0.844, "hp": 53.0, "speed": 2.154, "armor": 0.0, "is_flying": false, "is_boss": false, "spirit_reward": 3, "clear_bonus": 22},
+	{"wave_number": 3, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 9, "spawn_interval": 0.826, "hp": 67.0, "speed": 2.206, "armor": 1.75, "is_flying": false, "is_boss": false, "spirit_reward": 3, "clear_bonus": 24},
+	{"wave_number": 4, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 10, "spawn_interval": 0.808, "hp": 84.0, "speed": 2.258, "armor": 1.75, "is_flying": false, "is_boss": false, "spirit_reward": 4, "clear_bonus": 26},
+	{"wave_number": 5, "enemy_id": "ink_boss_5", "enemy_name": "墨雲大靈（王）", "count": 1, "spawn_interval": 1.0, "hp": 1112.0, "speed": 1.5, "armor": 6.25, "is_flying": false, "is_boss": true, "spirit_reward": 42, "clear_bonus": 50},
+	{"wave_number": 6, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 11, "spawn_interval": 0.772, "hp": 133.0, "speed": 2.362, "armor": 3.5, "is_flying": false, "is_boss": false, "spirit_reward": 4, "clear_bonus": 30},
+	{"wave_number": 7, "enemy_id": "paper_crane_spirit", "enemy_name": "玄鶴飛靈（空軍）", "count": 10, "spawn_interval": 0.754, "hp": 141.0, "speed": 2.65, "armor": 2.5, "is_flying": true, "is_boss": false, "spirit_reward": 4, "clear_bonus": 32},
+	{"wave_number": 8, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 12, "spawn_interval": 0.736, "hp": 212.0, "speed": 2.466, "armor": 3.5, "is_flying": false, "is_boss": false, "spirit_reward": 5, "clear_bonus": 34},
+	{"wave_number": 9, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 12, "spawn_interval": 0.718, "hp": 267.0, "speed": 2.518, "armor": 5.25, "is_flying": false, "is_boss": false, "spirit_reward": 5, "clear_bonus": 36},
+	{"wave_number": 10, "enemy_id": "ink_boss_10", "enemy_name": "墨雲大靈（王）", "count": 1, "spawn_interval": 1.0, "hp": 3530.0, "speed": 1.5, "armor": 9.75, "is_flying": false, "is_boss": true, "spirit_reward": 52, "clear_bonus": 65},
+	{"wave_number": 11, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 13, "spawn_interval": 0.682, "hp": 424.0, "speed": 2.622, "armor": 5.25, "is_flying": false, "is_boss": false, "spirit_reward": 5, "clear_bonus": 40},
+	{"wave_number": 12, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 14, "spawn_interval": 0.664, "hp": 534.0, "speed": 2.674, "armor": 7.0, "is_flying": false, "is_boss": false, "spirit_reward": 6, "clear_bonus": 42},
+	{"wave_number": 13, "enemy_id": "paper_crane_spirit", "enemy_name": "玄鶴飛靈（空軍）", "count": 12, "spawn_interval": 0.646, "hp": 565.0, "speed": 2.65, "armor": 6.0, "is_flying": true, "is_boss": false, "spirit_reward": 6, "clear_bonus": 44},
+	{"wave_number": 14, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 15, "spawn_interval": 0.628, "hp": 847.0, "speed": 2.778, "armor": 7.0, "is_flying": false, "is_boss": false, "spirit_reward": 6, "clear_bonus": 46},
+	{"wave_number": 15, "enemy_id": "ink_boss_15", "enemy_name": "墨雲大靈（王）", "count": 1, "spawn_interval": 1.0, "hp": 11211.0, "speed": 1.5, "armor": 13.25, "is_flying": false, "is_boss": true, "spirit_reward": 62, "clear_bonus": 80},
+	{"wave_number": 16, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 16, "spawn_interval": 0.592, "hp": 1345.0, "speed": 2.882, "armor": 8.75, "is_flying": false, "is_boss": false, "spirit_reward": 7, "clear_bonus": 50},
+	{"wave_number": 17, "enemy_id": "paper_crane_spirit", "enemy_name": "玄鶴飛靈（空軍）", "count": 13, "spawn_interval": 0.574, "hp": 1424.0, "speed": 2.65, "armor": 7.75, "is_flying": true, "is_boss": false, "spirit_reward": 7, "clear_bonus": 52},
+	{"wave_number": 18, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 17, "spawn_interval": 0.556, "hp": 2136.0, "speed": 2.986, "armor": 10.5, "is_flying": false, "is_boss": false, "spirit_reward": 7, "clear_bonus": 54},
+	{"wave_number": 19, "enemy_id": "ink_wisp", "enemy_name": "墨影靈", "count": 17, "spawn_interval": 0.538, "hp": 2691.0, "speed": 3.038, "armor": 10.5, "is_flying": false, "is_boss": false, "spirit_reward": 7, "clear_bonus": 56},
+	{"wave_number": 20, "enemy_id": "ink_boss_20", "enemy_name": "墨雲大靈（王）", "count": 1, "spawn_interval": 1.0, "hp": 35602.0, "speed": 1.5, "armor": 15.0, "is_flying": false, "is_boss": true, "spirit_reward": 72, "clear_bonus": 95}
+]

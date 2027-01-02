@@ -22,6 +22,7 @@ config/quit_on_go_back=false
 
 [autoload]
 
+App="*res://scripts/app.gd"
 GameDatabase="*res://scripts/data/game_database.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
 SoundManager="*res://scripts/core/sound_manager.gd"
