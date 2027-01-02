@@ -13,6 +13,7 @@ var _btn_undo_pick: Button
 var _btn_reroll: Button
 
 var _pick_dock: PanelContainer
+var _pick_merge_row: HBoxContainer
 var _pick_cards_row: HBoxContainer
 var _action_dock: PanelContainer
 var _host: VBoxContainer
@@ -50,19 +51,30 @@ func _build_ui() -> void:
 	_pick_dock.visible = false
 	pick_center.add_child(_pick_dock)
 
+	var pick_v := VBoxContainer.new()
+	pick_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	pick_v.add_theme_constant_override("separation", 6)
+	_pick_dock.add_child(pick_v)
+
+	_pick_merge_row = HBoxContainer.new()
+	_pick_merge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pick_merge_row.add_theme_constant_override("separation", 8)
+	_pick_merge_row.visible = false
+	pick_v.add_child(_pick_merge_row)
+
 	var pick_outer := HBoxContainer.new()
 	pick_outer.alignment = BoxContainer.ALIGNMENT_CENTER
-	pick_outer.add_theme_constant_override("separation", 10)
-	_pick_dock.add_child(pick_outer)
+	pick_outer.add_theme_constant_override("separation", 8)
+	pick_v.add_child(pick_outer)
 
 	_pick_cards_row = HBoxContainer.new()
 	_pick_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pick_cards_row.add_theme_constant_override("separation", 8)
+	_pick_cards_row.add_theme_constant_override("separation", 6)
 	pick_outer.add_child(_pick_cards_row)
 
 	_btn_undo_pick = Button.new()
 	_btn_undo_pick.text = App.l10n.t("dock.undo_pick") if App != null and App.l10n != null else "取消\n重放"
-	_btn_undo_pick.custom_minimum_size = Vector2(72, 72)
+	_btn_undo_pick.custom_minimum_size = Vector2(68, 68)
 	_btn_undo_pick.pressed.connect(func():
 		MobileUX.haptic_tap()
 		if _board_view != null:
@@ -75,7 +87,7 @@ func _build_ui() -> void:
 
 	_btn_reroll = Button.new()
 	_btn_reroll.text = App.l10n.t("dock.reroll_default") if App != null and App.l10n != null else "改命\n重抽"
-	_btn_reroll.custom_minimum_size = Vector2(88, 72)
+	_btn_reroll.custom_minimum_size = Vector2(84, 68)
 	SumiTheme.style_accent_button(_btn_reroll, SumiTheme.COL_INDIGO, SumiTheme.COL_INDIGO.lightened(0.1), Color("#FAF6EE"), 12)
 	_btn_reroll.pressed.connect(func():
 		MobileUX.haptic_confirm()
@@ -223,6 +235,11 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 	for c in _pick_cards_row.get_children():
 		_pick_cards_row.remove_child(c)
 		c.queue_free()
+	if _pick_merge_row != null:
+		for c in _pick_merge_row.get_children():
+			_pick_merge_row.remove_child(c)
+			c.queue_free()
+		_pick_merge_row.visible = false
 	if _scope == null or _scope.state.phase != Enums.RunPhase.PICK:
 		return
 
@@ -244,6 +261,8 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 			_btn_reroll.remove_theme_color_override("font_color")
 
 	var merges := SynthesisService.get_same_round_merge_options(cands)
+	if _pick_merge_row != null:
+		_pick_merge_row.visible = not merges.is_empty()
 	for m in merges:
 		var sd: ShikigamiData = App.data_repo.shikigami_by_id[m["shikigami_id"]]
 		var to_tier: int = int(m["to_tier"])
@@ -259,7 +278,10 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 				MobileUX.haptic_heavy()
 				_scope.build_pick.same_round_merge(target_id, steps)
 		)
-		_pick_cards_row.add_child(card_btn)
+		if _pick_merge_row != null:
+			_pick_merge_row.add_child(card_btn)
+		else:
+			_pick_cards_row.add_child(card_btn)
 
 	var unlocked: Array[String] = (
 		_scope.state.meta_profile.unlocked_recipes
@@ -316,7 +338,7 @@ func _rebuild_pick_cards(cands: Array[TowerInstance]) -> void:
 
 func _make_shikigami_card_button(sd: ShikigamiData, tier: int, sub_label: String, border_col: Color, on_press: Callable, badge_text: String = "", badge_col: Color = Color.TRANSPARENT) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(138, 72)
+	btn.custom_minimum_size = Vector2(126, 68)
 	btn.add_theme_stylebox_override("normal", SumiTheme.make_card(Color("#FDF9F0"), border_col, 2, 12, 6, 4))
 	btn.add_theme_stylebox_override("hover", SumiTheme.make_card(Color("#F6ECD9"), SumiTheme.COL_VERMILION, 3, 12, 6, 5))
 	btn.add_theme_stylebox_override("pressed", SumiTheme.make_card(Color("#EAD9BC"), SumiTheme.COL_VERMILION, 3, 12, 6, 1))

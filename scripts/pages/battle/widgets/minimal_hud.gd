@@ -72,6 +72,7 @@ var debug_opt_tier: OptionButton:
 
 var _banner_stack: VBoxContainer
 var tutorial_banner: PanelContainer
+var _lbl_tut_step: Label
 var lbl_tutorial_text: Label
 var lbl_air_warning: PanelContainer
 var lbl_air_warning_text: Label
@@ -137,7 +138,8 @@ func _is_any_modal_open() -> bool:
 func _process(delta: float) -> void:
 	if scope == null:
 		return
-	scope.state.countdown_suspended = _is_any_modal_open()
+	var tut_pauses_cd := (tutorial_banner != null and tutorial_banner.visible)
+	scope.state.countdown_suspended = _is_any_modal_open() or tut_pauses_cd
 	if scope.state.phase == Enums.RunPhase.COMBAT:
 		_combat_ui_tick += delta
 		if _combat_ui_tick >= 0.20:
@@ -305,18 +307,29 @@ func _build_center_banners() -> void:
 
 	var tut_row := HBoxContainer.new()
 	tut_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tut_row.add_theme_constant_override("separation", 10)
+	tut_row.add_theme_constant_override("separation", 8)
 	tutorial_banner.add_child(tut_row)
 
+	var step_pill := PanelContainer.new()
+	step_pill.add_theme_stylebox_override("panel", SumiTheme.make_box(SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION.darkened(0.15), 1, 8, 4))
+	tut_row.add_child(step_pill)
+
+	_lbl_tut_step = Label.new()
+	_lbl_tut_step.text = "1/3"
+	_lbl_tut_step.add_theme_font_size_override("font_size", 12)
+	_lbl_tut_step.add_theme_color_override("font_color", Color("#FAF6EE"))
+	step_pill.add_child(_lbl_tut_step)
+
 	lbl_tutorial_text = Label.new()
-	lbl_tutorial_text.add_theme_font_size_override("font_size", 15)
+	lbl_tutorial_text.add_theme_font_size_override("font_size", 14)
 	lbl_tutorial_text.add_theme_color_override("font_color", SumiTheme.COL_INK_DARK)
 	lbl_tutorial_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_tutorial_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tut_row.add_child(lbl_tutorial_text)
 
 	_btn_dismiss_tut = Button.new()
-	_btn_dismiss_tut.custom_minimum_size = Vector2(74, 36)
+	_btn_dismiss_tut.custom_minimum_size = Vector2(78, 34)
+	_btn_dismiss_tut.add_theme_font_size_override("font_size", 12)
 	_btn_dismiss_tut.pressed.connect(_dismiss_tutorial)
 	tut_row.add_child(_btn_dismiss_tut)
 
@@ -510,6 +523,9 @@ func _sync_modal_pause() -> void:
 func _on_battle_modal_closed() -> void:
 	_sync_modal_pause()
 
+func open_settings_menu() -> void:
+	_open_settings_modal()
+
 func _open_settings_modal() -> void:
 	MobileUX.haptic_tap()
 	App.initialize_if_needed()
@@ -563,6 +579,8 @@ func _clear_recipe_highlight() -> void:
 func _on_tower_selected(instance_id: int) -> void:
 	var was_open := (_insp_tower_id != -1)
 	_insp_tower_id = instance_id
+	if _recipe_panel != null:
+		_recipe_panel.preferred_primary_tower_id = instance_id
 	_refresh_inspector_card()
 	if _insp_tower_id != -1 and not was_open:
 		MobileUX.pop_in(inspector_card, 0.14)
@@ -641,6 +659,40 @@ func _dismiss_tutorial() -> void:
 		emit_signal("meta_profile_changed")
 	if tutorial_banner != null:
 		tutorial_banner.visible = false
+	if board_view != null:
+		board_view.set_tutorial_hint_cell(Vector2i(-1, -1))
+	if scope != null:
+		scope.state.countdown_suspended = _is_any_modal_open()
+		if _top_hud != null:
+			_top_hud.update_phase_chip(scope)
+
+func _compute_tutorial_hint_cell() -> Vector2i:
+	if scope == null or scope.state.map_data == null or scope.pathfinder == null:
+		return Vector2i(-1, -1)
+	if scope.state.phase != Enums.RunPhase.BUILD:
+		return Vector2i(-1, -1)
+	if scope.state.get_candidates().size() >= App.balance.draft_count_per_round:
+		return Vector2i(-1, -1)
+	var full_path := scope.pathfinder.compute_full_path()
+	var best_cell := Vector2i(-1, -1)
+	var best_delta: int = 0
+	var checked: Dictionary = {}
+	for pt in full_path:
+		var c := Vector2i(int(roundf(pt.x)), int(roundf(pt.y)))
+		if checked.has(c):
+			continue
+		checked[c] = true
+		if not scope.pathfinder.can_place_at(c):
+			continue
+		var prev := scope.pathfinder.preview_placement(c)
+		if bool(prev.get("valid", false)):
+			var d: int = int(prev.get("delta_steps", 0))
+			if d > best_delta:
+				best_delta = d
+				best_cell = c
+			elif best_cell.x < 0:
+				best_cell = c
+	return best_cell
 
 func _append_log(msg: String) -> void:
 	if not msg.is_empty():
@@ -697,14 +749,31 @@ func refresh_ui() -> void:
 		and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK or scope.state.phase == Enums.RunPhase.COMBAT)
 	)
 	tutorial_banner.visible = show_tut
+	scope.state.countdown_suspended = _is_any_modal_open() or show_tut
+	if _top_hud != null:
+		_top_hud.update_phase_chip(scope)
 	if show_tut:
+		var c_count := scope.state.get_candidates().size()
 		match scope.state.phase:
 			Enums.RunPhase.BUILD:
-				lbl_tutorial_text.text = App.l10n.t("tutorial.step1")
+				if _lbl_tut_step != null:
+					_lbl_tut_step.text = "1/3"
+				lbl_tutorial_text.text = App.l10n.t("tutorial.step1_progress", {
+					"count": c_count,
+					"max": App.balance.draft_count_per_round,
+				})
 			Enums.RunPhase.PICK:
+				if _lbl_tut_step != null:
+					_lbl_tut_step.text = "2/3"
 				lbl_tutorial_text.text = App.l10n.t("tutorial.step2")
 			Enums.RunPhase.COMBAT:
+				if _lbl_tut_step != null:
+					_lbl_tut_step.text = "3/3"
 				lbl_tutorial_text.text = App.l10n.t("tutorial.step3")
+		if board_view != null:
+			board_view.set_tutorial_hint_cell(_compute_tutorial_hint_cell())
+	elif board_view != null:
+		board_view.set_tutorial_hint_cell(Vector2i(-1, -1))
 
 	var upcoming := scope.combat.get_upcoming_wave()
 	if upcoming != null and upcoming.is_flying and (scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK):

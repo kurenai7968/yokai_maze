@@ -69,6 +69,16 @@ func draw_board(canvas: CanvasItem, scope: BattleScope, camera: BoardCamera, vfx
 
 	var pending_cell: Vector2i = view_state.get("pending_cell", Vector2i(-1, -1))
 	var pending_preview: Dictionary = view_state.get("pending_preview", {})
+	var tut_cell: Vector2i = view_state.get("tutorial_hint_cell", Vector2i(-1, -1))
+	if scope.state.phase == Enums.RunPhase.BUILD and tut_cell.x >= 0 and tut_cell != pending_cell:
+		var t_rect := Rect2(board_origin + Vector2(tut_cell) * cell_size, Vector2(cell_size, cell_size))
+		var pulse := 0.5 + 0.5 * sin(anim_time * 5.2)
+		canvas.draw_rect(t_rect.grow(-2.0), Color(0.85, 0.62, 0.16, 0.16 + 0.18 * pulse), true)
+		canvas.draw_rect(t_rect.grow(-2.0 + 2.0 * pulse), Color(0.82, 0.56, 0.12, 0.85), false, 2.8)
+		var c_pt := t_rect.get_center()
+		var arm := cell_size * 0.18
+		canvas.draw_line(c_pt + Vector2(-arm, 0), c_pt + Vector2(arm, 0), Color("#8E5D0A"), 2.2, true)
+		canvas.draw_line(c_pt + Vector2(0, -arm), c_pt + Vector2(0, arm), Color("#8E5D0A"), 2.2, true)
 	if scope.state.phase == Enums.RunPhase.BUILD and pending_cell.x >= 0:
 		var p_rect := Rect2(board_origin + Vector2(pending_cell) * cell_size, Vector2(cell_size, cell_size))
 		if bool(pending_preview.get("valid", false)):

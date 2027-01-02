@@ -19,6 +19,7 @@ var _btn_bgm: Button
 var _btn_sfx: Button
 var _btn_codex: Button
 var _btn_menu: Button
+var _confirm_return_menu: bool = false
 
 func _ready() -> void:
 	super._ready()
@@ -50,8 +51,13 @@ func _get_pop_duration() -> float:
 
 func open_sheet(scope: BattleScope) -> void:
 	_scope = scope
+	_confirm_return_menu = false
 	refresh(scope)
 	_show_modal_card()
+
+func close_overlay() -> void:
+	_confirm_return_menu = false
+	super.close_overlay()
 
 func append_log(_msg: String) -> void:
 	pass
@@ -84,7 +90,15 @@ func refresh(scope: BattleScope = null) -> void:
 	if _btn_codex != null:
 		_btn_codex.text = App.l10n.t("settings.codex")
 	if _btn_menu != null:
-		_btn_menu.text = App.l10n.t("settings.return_menu")
+		if _confirm_return_menu:
+			_btn_menu.text = App.l10n.t("settings.return_menu_confirm")
+			SumiTheme.style_accent_button(_btn_menu, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER)
+		else:
+			_btn_menu.text = App.l10n.t("settings.return_menu")
+			_btn_menu.remove_theme_stylebox_override("normal")
+			_btn_menu.remove_theme_stylebox_override("hover")
+			_btn_menu.remove_theme_stylebox_override("pressed")
+			_btn_menu.remove_theme_color_override("font_color")
 
 func _build_card_content(root: VBoxContainer) -> void:
 	var hdr := HBoxContainer.new()
@@ -144,6 +158,12 @@ func _build_card_content(root: VBoxContainer) -> void:
 	_btn_menu.custom_minimum_size = Vector2(0, 48)
 	_btn_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_menu.pressed.connect(func():
+		MobileUX.haptic_tap()
+		if not _confirm_return_menu:
+			_confirm_return_menu = true
+			refresh()
+			return
+		_confirm_return_menu = false
 		close_overlay()
 		emit_signal("return_menu_requested")
 	)

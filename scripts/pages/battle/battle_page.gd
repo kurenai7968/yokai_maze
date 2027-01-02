@@ -50,10 +50,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_handle_background_pause_and_save()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		# Android hardware/gesture back button: close open modals first, else return to MainMenu
+		# Android hardware/gesture back button: close open modals first, else open Pause Menu (prevent accidental exit)
 		if hud != null and hud.close_top_overlay_if_any():
 			return
-		_on_return_menu()
+		if hud != null:
+			hud.open_settings_menu()
 
 func _handle_background_pause_and_save() -> void:
 	if scope == null:

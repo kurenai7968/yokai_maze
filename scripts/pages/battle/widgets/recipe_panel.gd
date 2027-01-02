@@ -10,6 +10,7 @@ var btn_collapse: Button
 var btn_expand: Button
 var box_recipes: VBoxContainer
 var is_collapsed: bool = false
+var preferred_primary_tower_id: int = -1
 
 var _panel_card: PanelContainer
 var _collapsed_badge: PanelContainer
@@ -317,7 +318,7 @@ func _add_craftable_card(entry: Dictionary) -> void:
 	SumiTheme.style_accent_button(b_craft, SumiTheme.COL_VERMILION, SumiTheme.COL_VERMILION_HOVER, Color("#FAF6EE"), 8)
 	b_craft.pressed.connect(func():
 		MobileUX.haptic_heavy()
-		_scope.economy.synthesize_recipe(r.id)
+		_scope.economy.synthesize_recipe(r.id, preferred_primary_tower_id)
 	)
 	act_row.add_child(b_craft)
 

@@ -12,6 +12,7 @@ var pending_cell: Vector2i = Vector2i(-1, -1)
 var pending_preview: Dictionary = {}
 var selected_tower_id: int = -1
 var highlighted_recipe_tower_ids: Array[int] = []
+var tutorial_hint_cell: Vector2i = Vector2i(-1, -1)
 
 var camera: BoardCamera = BoardCamera.new()
 var vfx: BoardVfx = BoardVfx.new()
@@ -97,6 +98,11 @@ func clear_recipe_highlights() -> void:
 		highlighted_recipe_tower_ids.clear()
 		queue_redraw()
 
+func set_tutorial_hint_cell(cell: Vector2i) -> void:
+	if tutorial_hint_cell != cell:
+		tutorial_hint_cell = cell
+		queue_redraw()
+
 func confirm_pending_placement() -> bool:
 	if scope == null or pending_cell.x < 0:
 		return false
@@ -146,7 +152,7 @@ func _process(delta: float) -> void:
 	elif scope.state.phase == Enums.RunPhase.BUILD or scope.state.phase == Enums.RunPhase.PICK:
 		scope.build_pick.step_build_countdown(delta)
 
-	if not highlighted_recipe_tower_ids.is_empty():
+	if not highlighted_recipe_tower_ids.is_empty() or tutorial_hint_cell.x >= 0:
 		needs_redraw = true
 	if vfx.step(delta):
 		needs_redraw = true
@@ -258,6 +264,7 @@ func _draw() -> void:
 		"selected_tower_id": selected_tower_id,
 		"highlighted_recipe_tower_ids": highlighted_recipe_tower_ids,
 		"remove_lantern_mode": remove_lantern_mode,
+		"tutorial_hint_cell": tutorial_hint_cell,
 	}
 	renderer.draw_board(self, scope, camera, vfx, view_state, _get_ui_font(), _anim_time)
 

@@ -113,8 +113,9 @@
 	"place.err_blocks_path": "Blocks enemy path",
 	"place.err_not_build": "Not in Build phase",
 
-	"tutorial.got_it": "Got it",
+	"tutorial.got_it": "Skip",
 	"tutorial.step1": "[Guide 1/3] Tap a tile to preview path, then tap '✓ Place' or double-tap to place 4!",
+	"tutorial.step1_progress": "Tap the pulsing gold tile (or any empty tile) to extend the maze ({count}/{max} placed)!",
 	"tutorial.step2": "[Guide 2/3] Pick 1 card below to keep (2 matching merge!), others become Stone Lanterns.",
 	"tutorial.step3": "[Guide 3/3] Tap a Shikigami to set target or infuse; upgrade Array or craft Seals below!",
 	"warning.air_wave": "Air Warning: Wave {wave} '{enemy}' flies directly over lanterns!",
@@ -130,6 +131,7 @@
 	"inspector.perf": "Total DMG {dmg}  |  Kills {kills}",
 	"inspector.priority": "Target: {priority}",
 	"inspector.infuse_btn": "Infuse+{lv} ◆{cost}",
+	"inspector.infuse_btn_pct": "Infuse+{lv} (+{pct}%) ◆{cost}",
 	"inspector.craft_btn": "★ Seal {name}{bonus}",
 
 	"recipe.panel_title": "Grand Seals",
@@ -154,6 +156,7 @@
 	"settings.codex": "Codex",
 	"settings.restart": "Restart Run",
 	"settings.return_menu": "Main Menu",
+	"settings.return_menu_confirm": "Tap Again to Exit",
 	"settings.log_show": "Battle Log ▶",
 	"settings.log_hide": "Battle Log ▼",
 

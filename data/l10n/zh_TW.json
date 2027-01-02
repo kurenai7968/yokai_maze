@@ -113,8 +113,9 @@
 	"place.err_blocks_path": "會封死穢鬼路徑",
 	"place.err_not_build": "目前非佈陣階段",
 
-	"tutorial.got_it": "知道了",
+	"tutorial.got_it": "跳過引導",
 	"tutorial.step1": "【引導 1/3】點空格預覽路徑，點浮動「✓ 落子」或連點兩下放滿 4 隻！",
+	"tutorial.step1_progress": "點擊金色推薦格（或任意空格）拉長迷宮，再點確認放滿 {count}/{max} 隻！",
 	"tutorial.step2": "【引導 2/3】點下方卡片保留 1 隻式神（2 同可直合），其餘化為石燈！",
 	"tutorial.step3": "【引導 3/3】點式神可調索敵與單塔注靈，底部可升結界陣加傷或結印大妖怪！",
 	"warning.air_wave": "空軍預警：第 {wave} 波「{enemy}」將無視石燈直線飛越！",
@@ -130,6 +131,7 @@
 	"inspector.perf": "總傷 {dmg}  ｜  擊破 {kills}",
 	"inspector.priority": "索敵：{priority}",
 	"inspector.infuse_btn": "注靈+{lv} ◆{cost}",
+	"inspector.infuse_btn_pct": "注靈+{lv}(+{pct}%) ◆{cost}",
 	"inspector.craft_btn": "★ 結印 {name}{bonus}",
 
 	"recipe.panel_title": "【百鬼結印】",
@@ -154,6 +156,7 @@
 	"settings.codex": "式神圖鑑",
 	"settings.restart": "重新開局",
 	"settings.return_menu": "返回主選單",
+	"settings.return_menu_confirm": "再按一次返回",
 	"settings.log_show": "戰鬥紀錄 ▶",
 	"settings.log_hide": "戰鬥紀錄 ▼",
 

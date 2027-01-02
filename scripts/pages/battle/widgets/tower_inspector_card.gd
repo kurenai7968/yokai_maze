@@ -218,9 +218,14 @@ func refresh(scope: BattleScope, selected_tower_id: int) -> void:
 
 	if btn_insp_infuse != null:
 		var inf_cost: int = App.balance.get_tower_infuse_cost(t.infuse_level)
+		var inf_step_pct: int = int(roundf(App.balance.infuse_damage_bonus_per_level * 100.0))
 		var can_inf: bool = _scope.economy.can_infuse_tower(t.instance_id)
 		btn_insp_infuse.visible = not t.is_candidate
-		btn_insp_infuse.text = App.l10n.t("inspector.infuse_btn", {"lv": t.infuse_level + 1, "cost": inf_cost})
+		btn_insp_infuse.text = App.l10n.t("inspector.infuse_btn_pct", {
+			"lv": t.infuse_level + 1,
+			"pct": inf_step_pct,
+			"cost": inf_cost,
+		})
 		btn_insp_infuse.disabled = not can_inf
 		if can_inf:
 			SumiTheme.style_accent_button(btn_insp_infuse, SumiTheme.COL_GOLD, SumiTheme.COL_GOLD.lightened(0.08))

@@ -113,8 +113,9 @@
 	"place.err_blocks_path": "会封死秽鬼路径",
 	"place.err_not_build": "当前非布阵阶段",
 
-	"tutorial.got_it": "知道了",
+	"tutorial.got_it": "跳过引导",
 	"tutorial.step1": "【引导 1/3】点空格预览路径，点浮动「✓ 落子」或双击放满 4 只！",
+	"tutorial.step1_progress": "点击金色推荐格（或任意空格）拉长迷宫，再点确认放满 {count}/{max} 只！",
 	"tutorial.step2": "【引导 2/3】点下方卡片保留 1 只式神（2 同可直合），其余化为石灯！",
 	"tutorial.step3": "【引导 3/3】点式神可调索敌与单塔注灵，底部可升结界阵加伤或结印大妖怪！",
 	"warning.air_wave": "空军预警：第 {wave} 波「{enemy}」将无视石灯直线飞越！",
@@ -130,6 +131,7 @@
 	"inspector.perf": "总伤 {dmg}  ｜  击破 {kills}",
 	"inspector.priority": "索敌：{priority}",
 	"inspector.infuse_btn": "注灵+{lv} ◆{cost}",
+	"inspector.infuse_btn_pct": "注灵+{lv}(+{pct}%) ◆{cost}",
 	"inspector.craft_btn": "★ 结印 {name}{bonus}",
 
 	"recipe.panel_title": "【百鬼结印】",
@@ -154,6 +156,7 @@
 	"settings.codex": "式神图鉴",
 	"settings.restart": "重新开局",
 	"settings.return_menu": "返回主菜单",
+	"settings.return_menu_confirm": "再按一次返回",
 	"settings.log_show": "战斗记录 ▶",
 	"settings.log_hide": "战斗记录 ▼",
 

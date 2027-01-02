@@ -63,6 +63,8 @@ func synthesize_recipe(recipe_id: String, preferred_primary_id: int = -1) -> boo
 	var primary_id: int = int(match_entry["primary_id"])
 	if preferred_primary_id != -1 and matched_ids.has(preferred_primary_id):
 		primary_id = preferred_primary_id
+	else:
+		primary_id = _choose_best_primary_tower_id(matched_ids, recipe.result_tower_id)
 
 	var primary_tower := state.get_tower_by_id(primary_id)
 	if primary_tower == null:
@@ -213,6 +215,34 @@ func cycle_tower_target_priority(instance_id: int) -> int:
 	events.emit_sfx("tap")
 	events.emit_signal("state_changed")
 	return t.target_priority
+
+func _choose_best_primary_tower_id(matched_ids: Array, result_tower_id: String) -> int:
+	if matched_ids.is_empty():
+		return -1
+	var best_id: int = int(matched_ids[0])
+	if matched_ids.size() == 1 or pathfinder == null:
+		return best_id
+	var full_path := pathfinder.compute_full_path()
+	if full_path.is_empty():
+		return best_id
+	var res_data: ShikigamiData = data_repo.shikigami_by_id.get(result_tower_id) if data_repo != null else null
+	var atk_rng: float = res_data.attack_range if res_data != null else 4.0
+	var rng_sq: float = atk_rng * atk_rng
+	var best_cov: int = -1
+	for raw_tid in matched_ids:
+		var tid: int = int(raw_tid)
+		var tw := state.get_tower_by_id(tid)
+		if tw == null:
+			continue
+		var t_pos := Vector2(tw.cell)
+		var cov: int = 0
+		for p in full_path:
+			if t_pos.distance_squared_to(p) <= rng_sq:
+				cov += 1
+		if cov > best_cov:
+			best_cov = cov
+			best_id = tid
+	return best_id
 
 func _add_stone_lantern(cell: Vector2i) -> void:
 	if not state.stone_lanterns.has(cell):

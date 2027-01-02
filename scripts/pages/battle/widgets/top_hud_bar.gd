@@ -318,21 +318,22 @@ func update_phase_chip(scope: BattleScope) -> void:
 	var cands := scope.state.get_candidates()
 	var chip_col := SumiTheme.COL_VERMILION
 	var sec: int = maxi(0, ceili(scope.state.build_countdown))
+	var show_cd := scope.state.auto_countdown_enabled and not scope.state.countdown_suspended
 	match scope.state.phase:
 		Enums.RunPhase.BUILD:
 			_lbl_phase_chip.text = (
 				App.l10n.t("hud.phase_build_cd", {"count": cands.size(), "sec": sec})
-				if scope.state.auto_countdown_enabled
+				if show_cd
 				else App.l10n.t("hud.phase_build", {"count": cands.size()})
 			)
-			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_INDIGO
+			chip_col = SumiTheme.COL_VERMILION if (show_cd and sec <= 5) else SumiTheme.COL_INDIGO
 		Enums.RunPhase.PICK:
 			_lbl_phase_chip.text = (
 				App.l10n.t("hud.phase_pick_cd", {"sec": sec})
-				if scope.state.auto_countdown_enabled
+				if show_cd
 				else App.l10n.t("hud.phase_pick")
 			)
-			chip_col = SumiTheme.COL_VERMILION if (scope.state.auto_countdown_enabled and sec <= 5) else SumiTheme.COL_GOLD
+			chip_col = SumiTheme.COL_VERMILION if (show_cd and sec <= 5) else SumiTheme.COL_GOLD
 		Enums.RunPhase.COMBAT:
 			_lbl_phase_chip.text = App.l10n.t("hud.phase_paused") if scope.state.is_paused else App.l10n.t("hud.phase_combat")
 			chip_col = SumiTheme.COL_VERMILION

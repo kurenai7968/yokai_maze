@@ -233,6 +233,27 @@ func _test_mobile_ui_ux_and_modals() -> void:
 
 	var rc: BattleScope = battle_inst.get("scope")
 	assert_true(rc != null and not rc.state.is_paused, "Fresh battle starts unpaused")
+
+	# Interactive Wave 1 tutorial pauses countdown and highlights a valid hint cell
+	assert_true(hud.tutorial_banner.visible, "Wave 1 tutorial banner is visible for new profile")
+	assert_true(rc.state.countdown_suspended, "Active Wave 1 tutorial suspends auto-countdown")
+	assert_true(bv_ref.tutorial_hint_cell.x >= 0, "Tutorial highlights a recommended build cell on the board")
+	hud.call("_dismiss_tutorial")
+	assert_true(not hud.tutorial_banner.visible, "Dismissing tutorial hides banner")
+	assert_eq(bv_ref.tutorial_hint_cell, Vector2i(-1, -1), "Dismissing tutorial clears board hint cell")
+	assert_true(not rc.state.countdown_suspended, "Dismissing tutorial resumes auto-countdown")
+
+	# Android Back key in battle opens Pause Menu instead of exiting immediately
+	battle_inst.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert_true(hud.get("_settings_modal").visible, "Back request in battle opens BattleSettingsModal when no modal is open")
+	var sm: BattleSettingsModal = hud.get("_settings_modal")
+	var btn_ret: Button = sm.get("_btn_menu")
+	btn_ret.emit_signal("pressed")
+	assert_true(bool(sm.get("_confirm_return_menu")), "1st tap on Return to Menu arms 2-tap confirmation")
+	assert_true(sm.visible, "1st tap on Return to Menu keeps modal open")
+	battle_inst.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert_true(not sm.visible and not bool(sm.get("_confirm_return_menu")), "2nd Back request closes BattleSettingsModal and resets confirmation")
+
 	hud.call("_open_settings_modal")
 	assert_true(rc.state.is_paused, "Opening in-game menu pauses the run")
 	assert_true(bool(hud.get("_paused_by_modal")), "Menu pause is tracked as modal-initiated")
@@ -275,20 +296,40 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	assert_eq(fourth_again.tier, fourth_tier, "Re-placed 4th keeps exact tier")
 	assert_eq(rc.state.phase, Enums.RunPhase.PICK, "Re-placing 4th returns to PICK")
 
-	# PICK recipe synergy badge & 2-tap board anti-misclick
+	# PICK recipe synergy badge, merge-row separation & 2-tap board anti-misclick
 	var perm_kitsune := TowerInstance.create(9001, "kitsune", Enums.Tier.VERMILION, Vector2i(3, 3), false)
 	rc.state.towers.append(perm_kitsune)
 	var pick_cands := rc.state.get_candidates()
 	pick_cands[0].shikigami_id = "yukionna"
 	pick_cands[0].tier = Enums.Tier.PAPER
+	pick_cands[1].shikigami_id = "yukionna"
+	pick_cands[1].tier = Enums.Tier.PAPER
 	hud.refresh_ui()
+	var merge_row: HBoxContainer = hud.get("_bottom_dock").get("_pick_merge_row")
 	var pick_row: HBoxContainer = hud.get("_bottom_dock").get("_pick_cards_row")
+	assert_true(merge_row != null and merge_row.visible and merge_row.get_child_count() >= 1, "Same-round merges render in dedicated upper row to prevent horizontal overflow")
+	assert_eq(pick_row.get_child_count(), 4, "Main PICK row keeps strictly 4 candidate cards")
 	var has_synergy_badge := false
 	for pbtn in pick_row.get_children():
 		if pbtn.has_meta("recipe_synergy"):
 			has_synergy_badge = true
 			break
 	assert_true(has_synergy_badge, "BottomDock PICK candidate completing a recipe shows synergy badge")
+
+	# Infuse button shows damage boost percentage on permanent tower inspector
+	bv_ref.select_tower(perm_kitsune.instance_id)
+	assert_true(hud.btn_insp_infuse.text.contains("+18%"), "Infuse button displays damage boost percentage")
+	bv_ref.select_tower(-1)
+
+	# Smart synthesis chooses higher path-coverage tower when no preferred primary is given
+	var corner_kitsune := TowerInstance.create(9101, "kitsune", Enums.Tier.VERMILION, Vector2i(18, 10), false)
+	var center_yukionna := TowerInstance.create(9102, "yukionna", Enums.Tier.PAPER, Vector2i(9, 5), false)
+	var smart_scope := new_scope()
+	smart_scope.build_pick.start_new_run(App.data_repo.get_map("shrine_courtyard"), MetaProfile.create_default(App.data_repo.get_default_unlocked_recipe_ids()), 55)
+	smart_scope.state.towers = [corner_kitsune, center_yukionna]
+	assert_true(smart_scope.economy.synthesize_recipe("recipe_kyubi"), "Smart synthesis succeeds without preferred primary")
+	var crafted_kyubi: TowerInstance = smart_scope.state.get_permanent_towers()[0]
+	assert_eq(crafted_kyubi.cell, Vector2i(9, 5), "Smart synthesis spawns Great Yokai at the higher path-coverage ingredient position")
 
 	var tap_cell := pick_cands[0].cell
 	bv_ref.call("_handle_cell_tap", tap_cell)
