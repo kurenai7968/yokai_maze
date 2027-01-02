@@ -31,7 +31,7 @@ ANDROID_BUILD_TOOLS := $(shell ls -d $(ANDROID_HOME)/build-tools/* 2>/dev/null |
 WEB_DIR := $(BUILD_DIR)/web
 WEB_PORT ?= 8060
 
-.PHONY: help test sim run editor \
+.PHONY: help test sim run editor subset-fonts \
 	build-web serve-web \
 	ios-devices build-ios install-ios launch-ios deploy-ios open-xcode \
 	android-devices android-emu build-android install-android deploy-android verify-apk \
@@ -58,6 +58,15 @@ run: ## 於本機直接啟動遊戲預覽
 
 editor: ## 以 Godot 編輯器開啟專案
 	$(GODOT) -e --path .
+
+subset-fonts: ## 依 5 語系 JSON 與腳本重新子集化日風雙字型 (Yuji Syuku + LXGW WenKai TC + Gowun Batang)
+	@mkdir -p /tmp/yokai_raw_fonts
+	@[ -f /tmp/yokai_raw_fonts/LXGWWenKaiTC-Regular.ttf ] || curl -fsSL -o /tmp/yokai_raw_fonts/LXGWWenKaiTC-Regular.ttf https://github.com/google/fonts/raw/main/ofl/lxgwwenkaitc/LXGWWenKaiTC-Regular.ttf
+	@[ -f /tmp/yokai_raw_fonts/GowunBatang-Regular.ttf ] || curl -fsSL -o /tmp/yokai_raw_fonts/GowunBatang-Regular.ttf https://github.com/google/fonts/raw/main/ofl/gowunbatang/GowunBatang-Regular.ttf
+	@[ -f /tmp/yokai_raw_fonts/YujiSyuku-Regular.ttf ] || curl -fsSL -o /tmp/yokai_raw_fonts/YujiSyuku-Regular.ttf https://github.com/google/fonts/raw/main/ofl/yujisyuku/YujiSyuku-Regular.ttf
+	@[ -x /tmp/yokai_font_venv/bin/python ] || (python3 -m venv /tmp/yokai_font_venv && /tmp/yokai_font_venv/bin/pip install -q fonttools)
+	/tmp/yokai_font_venv/bin/python tools/subset_fonts.py /tmp/yokai_raw_fonts
+	$(GODOT) --headless --path . --import
 
 # === Web 預覽 ===
 build-web: ## 匯出 HTML5 Web 版至 build/web/
