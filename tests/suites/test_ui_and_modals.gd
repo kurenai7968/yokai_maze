@@ -109,6 +109,12 @@ func _test_mobile_ui_ux_and_modals() -> void:
 	menu_inst.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	assert_true(not bool(menu_inst.get("_on_mode_page")), "Back request returns from mode-select to lobby")
 	assert_true(bool(menu_inst.get("_lobby_page").visible), "Lobby page restores after back")
+	var menu_settings: ModalBase = menu_inst.get("_settings_modal")
+	assert_true(menu_settings != null and menu_settings is SettingsModal, "MainMenu builds SettingsModal")
+	menu_inst.call("_open_settings_modal")
+	assert_true(menu_settings.visible, "MainMenu Settings button opens SettingsModal")
+	menu_inst.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert_true(not menu_settings.visible, "Back request closes MainMenu SettingsModal")
 
 	var shrine := MetaShrineOverlay.new()
 	host_node.add_child(shrine)

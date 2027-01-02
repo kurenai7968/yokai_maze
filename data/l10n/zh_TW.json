@@ -39,6 +39,8 @@
 	"enum.phase.defeat": "結界破碎",
 
 	"menu.start_game": "開始遊戲",
+	"menu.settings_btn": "設定",
+	"menu.settings_title": "【系統設定】",
 	"menu.continue_with_info": "繼續遊戲（{map}・{wave}）",
 	"menu.continue_empty": "繼續遊戲（尚無存檔進度）",
 	"menu.shrine_btn": "陰陽神龕\n強化・解放",

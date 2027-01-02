@@ -4,9 +4,7 @@ var selected_run_mode: int = Enums.RunMode.STANDARD
 
 var _root_margin: MarginContainer
 var _lbl_magatama: Label
-var _btn_bgm: Button
-var _btn_sfx: Button
-var _btn_lang: Button
+var _btn_settings: Button
 var _btn_continue: Button
 var _btn_start: Button
 var _btn_shrine: Button
@@ -28,6 +26,7 @@ var _on_mode_page: bool = false
 
 var _meta_overlay: MetaShrineOverlay
 var _codex_overlay: CodexOverlay
+var _settings_modal: SettingsModal
 
 func _ready() -> void:
 	App.initialize_if_needed()
@@ -67,8 +66,10 @@ func _refresh_localized_texts() -> void:
 		_lbl_mode_header.text = App.l10n.t("menu.select_mode_header")
 	if _btn_enter != null:
 		_btn_enter.text = App.l10n.t("menu.enter_barrier")
-	if _btn_lang != null and App.l10n != null:
-		_btn_lang.text = L10nService.get_locale_short_label(App.l10n.current_locale)
+	if _btn_settings != null:
+		_btn_settings.text = App.l10n.t("menu.settings_btn")
+	if _settings_modal != null and _settings_modal.visible:
+		_settings_modal.refresh()
 	if _meta_overlay != null and _meta_overlay.visible:
 		_meta_overlay.refresh()
 	if _codex_overlay != null and _codex_overlay.visible:
@@ -76,7 +77,9 @@ func _refresh_localized_texts() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _codex_overlay != null and _codex_overlay.visible:
+		if _settings_modal != null and _settings_modal.visible:
+			_settings_modal.close_overlay()
+		elif _codex_overlay != null and _codex_overlay.visible:
 			_codex_overlay.close_overlay()
 		elif _meta_overlay != null and _meta_overlay.visible:
 			_meta_overlay.close_overlay()
@@ -142,23 +145,11 @@ func _build_ui() -> void:
 	spacer_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(spacer_top)
 
-	_btn_bgm = Button.new()
-	_btn_bgm.custom_minimum_size = Vector2(96, 44)
-	SumiTheme.style_pill_button(_btn_bgm)
-	_btn_bgm.pressed.connect(_toggle_bgm)
-	top_row.add_child(_btn_bgm)
-
-	_btn_sfx = Button.new()
-	_btn_sfx.custom_minimum_size = Vector2(96, 44)
-	SumiTheme.style_pill_button(_btn_sfx)
-	_btn_sfx.pressed.connect(_toggle_sfx)
-	top_row.add_child(_btn_sfx)
-
-	_btn_lang = Button.new()
-	_btn_lang.custom_minimum_size = Vector2(78, 44)
-	SumiTheme.style_pill_button(_btn_lang)
-	_btn_lang.pressed.connect(_cycle_locale)
-	top_row.add_child(_btn_lang)
+	_btn_settings = Button.new()
+	_btn_settings.custom_minimum_size = Vector2(96, 44)
+	SumiTheme.style_pill_button(_btn_settings)
+	_btn_settings.pressed.connect(_open_settings_modal)
+	top_row.add_child(_btn_settings)
 
 	var center_hero := CenterContainer.new()
 	center_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -185,6 +176,10 @@ func _build_ui() -> void:
 		_refresh_ui()
 	)
 	add_child(_codex_overlay)
+
+	_settings_modal = SettingsModal.new()
+	_settings_modal.settings_changed.connect(_refresh_ui)
+	add_child(_settings_modal)
 
 func _build_lobby_card() -> PanelContainer:
 	var menu_card := PanelContainer.new()
@@ -452,8 +447,6 @@ func _refresh_ui() -> void:
 	_refresh_mode_selector()
 
 	if App != null and App.audio != null:
-		_btn_bgm.text = App.l10n.t("common.bgm_off") if App.audio.bgm_muted else App.l10n.t("common.bgm_on")
-		_btn_sfx.text = App.l10n.t("common.sfx_off") if App.audio.muted else App.l10n.t("common.sfx_on")
 		App.audio.set_combat_intensity(false)
 		App.audio.ensure_bgm_playing()
 
@@ -477,25 +470,11 @@ func _refresh_ui() -> void:
 		_btn_continue.remove_theme_stylebox_override("pressed")
 		_btn_continue.remove_theme_color_override("font_color")
 
-func _cycle_locale() -> void:
+func _open_settings_modal() -> void:
 	MobileUX.haptic_tap()
 	App.audio.play("tap")
-	var locales: Array[String] = L10nService.SUPPORTED_LOCALES
-	var idx: int = locales.find(App.l10n.current_locale)
-	var next_code: String = locales[(idx + 1) % locales.size()]
-	App.meta_service.set_locale(next_code)
-	_refresh_localized_texts()
-	_refresh_ui()
-
-func _toggle_bgm() -> void:
-	MobileUX.haptic_tap()
-	App.meta_service.set_bgm_muted(not App.audio.bgm_muted)
-	_refresh_ui()
-
-func _toggle_sfx() -> void:
-	MobileUX.haptic_tap()
-	App.meta_service.set_sfx_muted(not App.audio.muted)
-	_refresh_ui()
+	if _settings_modal != null:
+		_settings_modal.open()
 
 func _on_enter_barrier_pressed() -> void:
 	MobileUX.haptic_confirm()

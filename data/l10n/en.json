@@ -39,6 +39,8 @@
 	"enum.phase.defeat": "Defeat",
 
 	"menu.start_game": "Start Game",
+	"menu.settings_btn": "Settings",
+	"menu.settings_title": "Settings",
 	"menu.continue_with_info": "Continue ({map} · {wave})",
 	"menu.continue_empty": "Continue (No Save)",
 	"menu.shrine_btn": "Shrine\nUpgrades",
