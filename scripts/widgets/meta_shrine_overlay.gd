@@ -1,93 +1,21 @@
 class_name MetaShrineOverlay
-extends Control
+extends ModalBase
 
-signal closed
 signal meta_profile_changed
 
 var _profile: MetaProfile
-var _margin: MarginContainer
-var _card: PanelContainer
 var _scroll: ScrollContainer
 var _content: VBoxContainer
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	visible = false
-	_build_ui()
-	_apply_safe_area()
-	get_viewport().size_changed.connect(_apply_safe_area)
-
-func _apply_safe_area() -> void:
-	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
-	_apply_card_size()
-
-func _apply_card_size() -> void:
-	if _card == null:
-		return
-	var vp := get_viewport().get_visible_rect().size
-	var insets := SafeAreaHelper.get_viewport_insets(get_viewport())
-	var avail_w: float = maxf(280.0, vp.x - float(insets["left"]) - float(insets["right"]) - 56.0)
-	var avail_h: float = maxf(240.0, vp.y - float(insets["top"]) - float(insets["bottom"]) - 36.0)
-	var w: float = minf(minf(vp.x * 0.86, 920.0), avail_w)
-	var h: float = minf(minf(vp.y * 0.84, 580.0), avail_h)
-	_card.custom_minimum_size = Vector2(w, h)
-
 func open(profile: MetaProfile) -> void:
-	GameDatabase.initialize_if_needed()
-	_profile = profile if profile != null else SaveManager.current_profile
-	_apply_card_size()
-	visible = true
+	App.initialize_if_needed()
+	_profile = profile if profile != null else App.save_repo.current_profile
 	refresh()
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
-	MobileUX.pop_in(_card, 0.16)
+	_show_modal_card()
 
-func close_overlay() -> void:
-	MobileUX.haptic_tap()
-	MobileUX.restore_pop_visuals(_card)
-	visible = false
-	emit_signal("closed")
-
-func _clear_vbox(box: VBoxContainer) -> void:
-	if box == null:
-		return
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
-
-func _build_ui() -> void:
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.14, 0.12, 0.10, 0.55)
-	MobileUX.bind_backdrop_close(dim, close_overlay)
-	add_child(dim)
-
-	_margin = MarginContainer.new()
-	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_margin)
-
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_margin.add_child(center)
-
-	_card = PanelContainer.new()
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
-	center.add_child(_card)
-	_apply_card_size()
-
-	var root := VBoxContainer.new()
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_theme_constant_override("separation", 10)
-	_card.add_child(root)
-
+func _build_card_content(root: VBoxContainer) -> void:
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 10)
 	root.add_child(hdr)

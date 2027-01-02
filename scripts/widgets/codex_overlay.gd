@@ -1,15 +1,12 @@
 class_name CodexOverlay
-extends Control
+extends ModalBase
 
-signal closed
 signal meta_profile_changed
 signal highlight_recipe_requested(recipe_id: String, tower_ids: Array[int])
 
 var _profile: MetaProfile
 var _controller: RunController
 
-var _margin: MarginContainer
-var _card: PanelContainer
 var _tabs: TabContainer
 var _scroll_recipes: ScrollContainer
 var _scroll_base: ScrollContainer
@@ -17,47 +14,16 @@ var _base_list: VBoxContainer
 var _recipe_list: VBoxContainer
 var _lbl_magatama: Label
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	visible = false
-	_build_ui()
-	_apply_safe_area()
-	get_viewport().size_changed.connect(_apply_safe_area)
-
-func _apply_safe_area() -> void:
-	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 28, 18, 28, 18)
-	_apply_card_size()
-
-func _apply_card_size() -> void:
-	if _card == null:
-		return
-	var vp := get_viewport().get_visible_rect().size
-	var insets := SafeAreaHelper.get_viewport_insets(get_viewport())
-	var avail_w: float = maxf(280.0, vp.x - float(insets["left"]) - float(insets["right"]) - 56.0)
-	var avail_h: float = maxf(240.0, vp.y - float(insets["top"]) - float(insets["bottom"]) - 36.0)
-	var w: float = minf(minf(vp.x * 0.86, 920.0), avail_w)
-	var h: float = minf(minf(vp.y * 0.84, 580.0), avail_h)
-	_card.custom_minimum_size = Vector2(w, h)
-
 func open(profile: MetaProfile, controller: RunController = null) -> void:
-	GameDatabase.initialize_if_needed()
-	_profile = profile if profile != null else SaveManager.current_profile
+	App.initialize_if_needed()
+	_profile = profile if profile != null else App.save_repo.current_profile
 	_controller = controller
-	_apply_card_size()
-	visible = true
 	if _tabs != null:
 		if _tabs.current_tab < 0 or _tabs.current_tab >= _tabs.get_tab_count():
 			_tabs.current_tab = 0
 	refresh()
 	_reset_scrolls()
-	MobileUX.pop_in(_card, 0.16)
-
-func close_overlay() -> void:
-	MobileUX.haptic_tap()
-	MobileUX.restore_pop_visuals(_card)
-	visible = false
-	emit_signal("closed")
+	_show_modal_card()
 
 func _reset_scrolls() -> void:
 	if _scroll_recipes != null:
@@ -65,51 +31,7 @@ func _reset_scrolls() -> void:
 	if _scroll_base != null:
 		_scroll_base.scroll_vertical = 0
 
-func _clear_vbox(box: VBoxContainer) -> void:
-	if box == null:
-		return
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
-
-func _configure_scroll(sc: ScrollContainer) -> void:
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
-func _build_ui() -> void:
-	# Dim backdrop
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.14, 0.12, 0.10, 0.55)
-	MobileUX.bind_backdrop_close(dim, close_overlay)
-	add_child(dim)
-
-	_margin = MarginContainer.new()
-	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_margin)
-
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_margin.add_child(center)
-
-	_card = PanelContainer.new()
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(22.0, 0.98))
-	center.add_child(_card)
-	_apply_card_size()
-
-	var root := VBoxContainer.new()
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_theme_constant_override("separation", 10)
-	_card.add_child(root)
-
+func _build_card_content(root: VBoxContainer) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	root.add_child(header)

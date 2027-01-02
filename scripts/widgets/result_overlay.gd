@@ -1,33 +1,34 @@
 class_name ResultOverlay
-extends Control
+extends ModalBase
 
 signal request_continue_endless
 signal request_open_shrine
 signal request_restart
 signal request_return_menu
 
-var _margin: MarginContainer
-var _card: PanelContainer
 var _lbl_banner: Label
 var _lbl_summary: Label
 var _mvp_list: VBoxContainer
 var _btn_endless: Button
 
-func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	visible = false
-	_build_ui()
-	_apply_safe_area()
-	get_viewport().size_changed.connect(_apply_safe_area)
+func _is_backdrop_closeable() -> bool:
+	return false
 
-func _apply_safe_area() -> void:
-	SafeAreaHelper.apply_to_margin_container(_margin, get_viewport(), 44, 24, 44, 24)
+func _get_dim_color() -> Color:
+	return Color(0.12, 0.10, 0.08, 0.62)
+
+func _get_safe_area_padding() -> Vector4i:
+	return Vector4i(44, 24, 44, 24)
+
+func _get_card_panel_style() -> StyleBox:
+	return SumiTheme.make_scroll_panel_style(24.0, 0.98)
+
+func _get_pop_duration() -> float:
+	return 0.20
 
 func show_result(controller: RunController, victory: bool, magatama_earned: int) -> void:
 	if controller == null:
 		return
-	visible = true
 	MobileUX.haptic_heavy()
 
 	if victory:
@@ -52,34 +53,13 @@ func show_result(controller: RunController, victory: bool, magatama_earned: int)
 
 	_btn_endless.visible = victory and (controller.phase == Enums.RunPhase.VICTORY)
 	_rebuild_mvp_list(controller)
-	MobileUX.pop_in(_card, 0.20)
+	_show_modal_card()
 
 func hide_overlay() -> void:
+	MobileUX.restore_pop_visuals(_card)
 	visible = false
 
-func _build_ui() -> void:
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	dim.color = Color(0.12, 0.10, 0.08, 0.62)
-	add_child(dim)
-
-	_margin = MarginContainer.new()
-	_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_margin)
-
-	_card = PanelContainer.new()
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_card.add_theme_stylebox_override("panel", SumiTheme.make_scroll_panel_style(24.0, 0.98))
-	_margin.add_child(_card)
-
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	_card.add_child(root)
-
+func _build_card_content(root: VBoxContainer) -> void:
 	_lbl_banner = Label.new()
 	_lbl_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_banner.add_theme_font_size_override("font_size", 26)

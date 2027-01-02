@@ -1,7 +1,5 @@
 extends Control
 
-const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle_scene.tscn"
-
 var selected_run_mode: int = Enums.RunMode.STANDARD
 
 var _root_margin: MarginContainer
@@ -23,10 +21,10 @@ var _meta_overlay: MetaShrineOverlay
 var _codex_overlay: CodexOverlay
 
 func _ready() -> void:
-	GameDatabase.initialize_if_needed()
-	SaveManager.load_profile()
+	App.initialize_if_needed()
+	App.meta_service.load_or_create_profile()
 	theme = SumiTheme.create_theme()
-	selected_run_mode = SaveManager.pending_run_mode
+	selected_run_mode = App.router.pending_run_mode
 	if selected_run_mode == Enums.RunMode.ENDLESS and not _is_endless_unlocked():
 		selected_run_mode = Enums.RunMode.STANDARD
 	_build_ui()
@@ -442,39 +440,24 @@ func _refresh_ui() -> void:
 
 func _toggle_bgm() -> void:
 	MobileUX.haptic_tap()
-	if SoundManager == null:
-		return
-	var is_muted := SoundManager.toggle_bgm_mute()
-	if SaveManager.current_profile != null:
-		SaveManager.current_profile.bgm_muted = is_muted
-		SaveManager.save_profile()
+	App.meta_service.set_bgm_muted(not App.audio.bgm_muted)
 	_refresh_ui()
 
 func _toggle_sfx() -> void:
 	MobileUX.haptic_tap()
-	if SoundManager == null:
-		return
-	var is_muted := SoundManager.toggle_mute()
-	if SaveManager.current_profile != null:
-		SaveManager.current_profile.sfx_muted = is_muted
-		SaveManager.save_profile()
+	App.meta_service.set_sfx_muted(not App.audio.muted)
 	_refresh_ui()
 
 func _on_enter_barrier_pressed() -> void:
 	MobileUX.haptic_confirm()
-	if SoundManager != null:
-		SoundManager.play("wave_start")
-	SaveManager.pending_map_id = "shrine_courtyard"
-	SaveManager.pending_run_mode = selected_run_mode
-	SaveManager.pending_random_seed = 0
-	SaveManager.resume_snapshot_requested = false
-	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+	App.audio.play("wave_start")
+	App.router.set_tree(get_tree())
+	App.router.start_battle(selected_run_mode, 0, "shrine_courtyard")
 
 func _on_continue_pressed() -> void:
 	if _btn_continue.disabled:
 		return
 	MobileUX.haptic_confirm()
-	if SoundManager != null:
-		SoundManager.play("keep")
-	SaveManager.resume_snapshot_requested = true
-	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+	App.audio.play("keep")
+	App.router.set_tree(get_tree())
+	App.router.resume_battle()
