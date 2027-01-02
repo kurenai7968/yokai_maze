@@ -15,6 +15,15 @@ const COL_JADE: Color = Color("#2F7A57")
 const COL_GLASS_DARK: Color = Color(0.14, 0.12, 0.10, 0.84)
 const COL_GLASS_WASHI: Color = Color(0.98, 0.96, 0.91, 0.93)
 
+static func apply_display_font(ctrl: Control, font_size: int = -1) -> void:
+	if ctrl == null or App == null or App.asset_repo == null:
+		return
+	var disp := App.asset_repo.get_display_font()
+	if disp != null:
+		ctrl.add_theme_font_override("font", disp)
+	if font_size > 0:
+		ctrl.add_theme_font_size_override("font_size", font_size)
+
 static func create_theme() -> Theme:
 	var t := Theme.new()
 

@@ -34,7 +34,7 @@ window/handheld/orientation=4
 
 [gui]
 
-theme/custom_font="res://assets/fonts/NotoSerifTC-Regular.ttf"
+theme/custom_font="res://assets/fonts/LXGWWenKaiTC-Subset.ttf"
 
 [input_devices]
 

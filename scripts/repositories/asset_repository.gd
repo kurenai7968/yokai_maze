@@ -5,13 +5,16 @@ extends RefCounted
 
 var _texture_cache: Dictionary = {}  # path -> Texture2D or null
 var _washi_texture: Texture2D
-var _custom_font: Font
+var _body_font: Font
+var _display_font: Font
 
 func initialize_if_needed() -> void:
 	if _washi_texture == null:
 		_washi_texture = _load_or_generate_washi_texture()
-	if _custom_font == null:
-		_custom_font = _detect_custom_font()
+	if _body_font == null:
+		_body_font = _build_body_font()
+	if _display_font == null:
+		_display_font = _build_display_font()
 
 func get_shikigami_sprite_path(shikigami_id: String) -> String:
 	return "%s%s.png" % [AppConfig.SHIKIGAMI_SPRITE_DIR, shikigami_id]
@@ -74,9 +77,16 @@ func get_washi_texture() -> Texture2D:
 	initialize_if_needed()
 	return _washi_texture
 
-func get_custom_font() -> Font:
+func get_body_font() -> Font:
 	initialize_if_needed()
-	return _custom_font
+	return _body_font
+
+func get_display_font() -> Font:
+	initialize_if_needed()
+	return _display_font if _display_font != null else _body_font
+
+func get_custom_font() -> Font:
+	return get_body_font()
 
 func get_pipeline_spec() -> Dictionary:
 	return {
@@ -116,13 +126,40 @@ func _load_optional_texture(path: String) -> Texture2D:
 	_texture_cache[path] = null
 	return null
 
-func _detect_custom_font() -> Font:
-	for p in AppConfig.FONT_CANDIDATES:
-		if ResourceLoader.exists(p):
-			var f := load(p)
-			if f is Font:
-				return f
+func _load_font_file(path: String) -> FontFile:
+	if ResourceLoader.exists(path):
+		var f := load(path)
+		if f is FontFile:
+			return f
 	return null
+
+func _build_body_font() -> Font:
+	var primary := _load_font_file(AppConfig.BODY_FONT_PATH)
+	if primary == null:
+		for p in AppConfig.FONT_CANDIDATES:
+			primary = _load_font_file(p)
+			if primary != null:
+				break
+	if primary == null:
+		return null
+	var dup := primary.duplicate() as FontFile
+	var fallbacks: Array[Font] = []
+	var kr := _load_font_file(AppConfig.KOREAN_FALLBACK_FONT_PATH)
+	if kr != null:
+		fallbacks.append(kr)
+	dup.fallbacks = fallbacks
+	return dup
+
+func _build_display_font() -> Font:
+	var brush := _load_font_file(AppConfig.DISPLAY_FONT_PATH)
+	if brush == null:
+		return _body_font
+	var dup := brush.duplicate() as FontFile
+	var fallbacks: Array[Font] = []
+	if _body_font != null:
+		fallbacks.append(_body_font)
+	dup.fallbacks = fallbacks
+	return dup
 
 func _load_or_generate_washi_texture() -> Texture2D:
 	var custom := _load_optional_texture(AppConfig.UI_ASSET_DIR + "washi_bg.png")

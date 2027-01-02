@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://b7y5jkdr4y17w"
-path="res://.godot/imported/NotoSerifTC-Regular.ttf-0444dd6c77d990cd38316b712a1121a2.fontdata"
+uid="uid://c1t1c7vs57031"
+path="res://.godot/imported/GowunBatang-Subset.ttf-e1be9d387dd71504a2076d2475f1ce4e.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSerifTC-Regular.ttf"
-dest_files=["res://.godot/imported/NotoSerifTC-Regular.ttf-0444dd6c77d990cd38316b712a1121a2.fontdata"]
+source_file="res://assets/fonts/GowunBatang-Subset.ttf"
+dest_files=["res://.godot/imported/GowunBatang-Subset.ttf-e1be9d387dd71504a2076d2475f1ce4e.fontdata"]
 
 [params]
 

@@ -25,11 +25,13 @@ const ENEMY_SPRITE_DIR: String = "res://assets/sprites/enemies/"
 const TILE_SPRITE_DIR: String = "res://assets/sprites/tiles/"
 const PORTRAIT_DIR: String = "res://assets/portraits/"
 const UI_ASSET_DIR: String = "res://assets/ui/"
+const BODY_FONT_PATH: String = "res://assets/fonts/LXGWWenKaiTC-Subset.ttf"
+const KOREAN_FALLBACK_FONT_PATH: String = "res://assets/fonts/GowunBatang-Subset.ttf"
+const DISPLAY_FONT_PATH: String = "res://assets/fonts/YujiSyuku-Subset.ttf"
 const FONT_CANDIDATES: Array[String] = [
+	"res://assets/fonts/LXGWWenKaiTC-Subset.ttf",
 	"res://assets/fonts/NotoSerifTC-Regular.ttf",
 	"res://assets/fonts/NotoSansTC-Regular.ttf",
-	"res://assets/fonts/sumi_font.ttf",
-	"res://assets/fonts/sumi_font.otf",
 ]
 
 # Audio synthesis & playback pool parameters
